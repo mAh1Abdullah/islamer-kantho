@@ -5,6 +5,7 @@ import {
   extractToc,
   buildArticleReadingData,
   isStandaloneBoldSubheading,
+  calculateArticleReadingTimeMinutes,
 } from "./articleContent.utils.js";
 
 test("buildBlockAnchorMap creates unique slug anchors for duplicate headings and bold subheadings", () => {
@@ -187,4 +188,26 @@ test("buildArticleReadingData returns empty tocItems when article has no heading
   assert.equal(data.tocItems.length, 0);
   assert.equal(data.verseItems.length, 1);
   assert.equal(data.ttsSegments.length, 3);
+});
+
+test("calculateArticleReadingTimeMinutes counts words from Portable Text rather than JSON keys", () => {
+  const shortPost = {
+    title: "অল্প কথায় তাকওয়া",
+    excerpt: "সংক্ষিপ্ত বার্তা",
+    body: Array.from({ length: 10 }, (_, idx) => ({
+      _key: `b-${idx}`,
+      _type: "block",
+      style: "normal",
+      children: [{ text: "আল্লাহর ভয় অর্জন করো।" }],
+    })),
+  };
+
+  assert.equal(calculateArticleReadingTimeMinutes(shortPost, 180), 1);
+
+  const longWords = new Array(360).fill("ইলম").join(" ");
+  const longPost = {
+    title: "দীর্ঘ প্রবন্ধ",
+    body: [{ _key: "b-long", _type: "block", style: "normal", children: [{ text: longWords }] }],
+  };
+  assert.equal(calculateArticleReadingTimeMinutes(longPost, 180), 3);
 });

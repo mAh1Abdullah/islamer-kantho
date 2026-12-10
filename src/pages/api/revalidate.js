@@ -6,6 +6,39 @@
  */
 import crypto from "crypto";
 import { revalidateTag } from "next/cache";
+import { isSafeRouteSegment } from "@/utils/url.utils";
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
+const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024; // 1 MB
+
+async function readRawBody(req) {
+  if (typeof req.body === "string") return req.body;
+  if (req.body && typeof req.body === "object") {
+    return JSON.stringify(req.body);
+  }
+
+  return await new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+
+    req.on("data", (chunk) => {
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_WEBHOOK_BODY_BYTES) {
+        reject(new Error("Payload too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
 
 /**
  * Constant-time string comparison to prevent timing attacks.
@@ -24,10 +57,11 @@ function safeCompare(a, b) {
 /**
  * Verifies Sanity webhook HMAC signature (`t=<timestamp>,v1=<signature>`) or Bearer/header token.
  * @param {import("next").NextApiRequest} req
+ * @param {string} rawBody
  * @param {string} secret
  * @returns {boolean}
  */
-function verifyWebhookRequest(req, secret) {
+function verifyWebhookRequest(req, rawBody, secret) {
   // 1. Check Authorization: Bearer <secret> or x-sanity-webhook-secret header
   const authHeader = req.headers.authorization || "";
   if (authHeader.startsWith("Bearer ")) {
@@ -56,10 +90,6 @@ function verifyWebhookRequest(req, secret) {
     const providedSignature = parts.v1;
 
     if (timestamp && providedSignature) {
-      const rawBody =
-        typeof req.body === "string"
-          ? req.body
-          : JSON.stringify(req.body || {});
       const payloadToSign = `${timestamp}.${rawBody}`;
 
       const expectedBase64Url = crypto
@@ -96,8 +126,6 @@ function purgeCacheTags(tags) {
       revalidateTag(tag);
       purged.push(tag);
     } catch {
-      // In Pages Router dev or standalone mode without an incremental cache store,
-      // revalidateTag may be a no-op while res.revalidate handles path purging.
       purged.push(tag);
     }
   }
@@ -122,7 +150,17 @@ export default async function handler(req, res) {
     });
   }
 
-  if (!verifyWebhookRequest(req, secret)) {
+  let rawBody = "";
+  try {
+    rawBody = await readRawBody(req);
+  } catch {
+    return res.status(413).json({
+      revalidated: false,
+      message: "Webhook payload exceeds maximum allowed size.",
+    });
+  }
+
+  if (!verifyWebhookRequest(req, rawBody, secret)) {
     return res.status(401).json({
       revalidated: false,
       message: "Invalid webhook signature or authentication token.",
@@ -130,18 +168,13 @@ export default async function handler(req, res) {
   }
 
   try {
-    const body =
-      typeof req.body === "string"
-        ? JSON.parse(req.body || "{}")
-        : req.body || {};
+    const body = rawBody ? JSON.parse(rawBody) : {};
 
-    const docType = body._type || "post";
+    const docType = typeof body._type === "string" ? body._type : "post";
     const rawSlug =
       typeof body.slug === "string" ? body.slug : body.slug?.current;
-    const slug =
-      typeof rawSlug === "string" && /^[a-zA-Z0-9_-]+$/.test(rawSlug)
-        ? rawSlug
-        : null;
+    const slug = isSafeRouteSegment(rawSlug) ? rawSlug.trim() : null;
+    const encodedSlug = slug ? encodeURIComponent(slug) : null;
 
     const tagsToPurge = new Set(["sanity"]);
     const pathsToRevalidate = new Set(["/"]);
@@ -159,15 +192,16 @@ export default async function handler(req, res) {
         tagsToPurge.add("post");
         tagsToPurge.add("featured");
         tagsToPurge.add("recommended");
-        if (slug) {
+        if (slug && encodedSlug) {
           tagsToPurge.add(`post:${slug}`);
-          pathsToRevalidate.add(`/article/${slug}`);
+          pathsToRevalidate.add(`/article/${encodedSlug}`);
         }
         if (Array.isArray(body.categories)) {
           for (const cat of body.categories) {
-            const catSlug = typeof cat === "string" ? cat : cat?.slug?.current || cat?.slug;
-            if (typeof catSlug === "string" && /^[a-zA-Z0-9_-]+$/.test(catSlug)) {
-              tagsToPurge.add(`category:${catSlug}`);
+            const catSlug =
+              typeof cat === "string" ? cat : cat?.slug?.current || cat?.slug;
+            if (isSafeRouteSegment(catSlug)) {
+              tagsToPurge.add(`category:${catSlug.trim()}`);
             }
           }
         }
@@ -188,9 +222,9 @@ export default async function handler(req, res) {
       }
       case "page": {
         tagsToPurge.add("page");
-        if (slug) {
+        if (slug && encodedSlug) {
           tagsToPurge.add(`page:${slug}`);
-          pathsToRevalidate.add(`/${slug}`);
+          pathsToRevalidate.add(`/${encodedSlug}`);
         }
         break;
       }
@@ -226,10 +260,10 @@ export default async function handler(req, res) {
       timestamp: new Date().toISOString(),
     });
   } catch (err) {
+    console.error("Revalidation webhook error:", err);
     return res.status(500).json({
       revalidated: false,
       message: "Failed to process revalidation webhook.",
-      error: err?.message || "Unknown error",
     });
   }
 }

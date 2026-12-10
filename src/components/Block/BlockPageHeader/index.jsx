@@ -1,17 +1,28 @@
+import Image from "next/image";
 import clsx from "clsx";
 
 const BlockPageHeader = ({ className, title, subtitle, ...rest }) => {
   return (
     <section
       className={clsx(
-        "relative py-12 sm:py-20 md:py-24 text-center text-white overflow-hidden",
+        "relative isolate py-12 sm:py-20 md:py-24 text-center text-white overflow-hidden bg-[#044f4f]",
         className
       )}
       {...rest}
     >
-      <div className="absolute inset-0 -z-10 bg-[url('/img/banner.jpg')] bg-cover bg-center bg-no-repeat after:content-[''] after:absolute after:inset-0 after:bg-gradient-to-b after:from-[#044f4f]/90 after:via-[#044f4f]/80 after:to-[#044f4f]/65" />
+      <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
+        <Image
+          src="/img/banner.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-center"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#044f4f]/90 via-[#044f4f]/80 to-[#044f4f]/65" />
+      </div>
 
-      <div className="max-w-[800px] mx-auto px-4">
+      <div className="relative z-10 max-w-[800px] mx-auto px-4">
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white leading-snug mb-3 text-balance">
           {title}
         </h1>

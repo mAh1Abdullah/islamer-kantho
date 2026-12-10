@@ -1,7 +1,5 @@
 import dynamic from "next/dynamic";
 import "./../styles/globals.css";
-import "../styles/error404.css";
-import "../styles/index.css";
 import Meta from "../components/Meta";
 import { fontVariables } from "../styles/fonts";
 

@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { Pin, ExternalLink, Sparkles } from "lucide-react";
 import { imageBuilder } from "@/lib/sanity";
-import { DEFAULT_PINNED_LINKS } from "@/services/sanity.service";
+import { DEFAULT_PINNED_LINKS } from "@features/widgets/constants/widgetDefaults";
+import { sanitizeHref } from "@/utils/url.utils";
 
 const CATEGORY_LABELS = {
   "quran-hadith": "কুরআন-হাদিস",
@@ -33,24 +34,33 @@ export function PinnedLinksWidget({ links, className }) {
       Array.isArray(links) && links.length > 0 ? links : DEFAULT_PINNED_LINKS;
 
     return source
-      .filter((item) => item && item.url && item.name)
       .map((item, idx) => {
-        const id = item._key || item.id || `${item.url}-${idx}`;
-        const domain = extractDomain(item.url, item.domain);
+        if (!item || !item.url || !item.name) return null;
+        const safeUrl = sanitizeHref(item.url, {
+          fallback: "",
+          allowRelative: false,
+          allowMailto: false,
+        });
+        if (!safeUrl) return null;
+
+        const id = item._key || item.id || `${safeUrl}-${idx}`;
+        const domain = extractDomain(safeUrl, item.domain);
         const logoUrl = item.logo
           ? imageBuilder(item.logo).width(96).height(96).auto("format").url()
           : domain
-            ? `https://www.google.com/s2/favicons?domain=${domain}&sz=128`
+            ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`
             : "";
 
         return {
           ...item,
+          url: safeUrl,
           id,
           domain,
           logoUrl,
           category: item.category || "other",
         };
-      });
+      })
+      .filter(Boolean);
   }, [links]);
 
   const availableTabs = useMemo(() => {
@@ -164,7 +174,7 @@ export function PinnedLinksWidget({ links, className }) {
                       height={28}
                       loading="lazy"
                       onError={() => handleImageError(item.id)}
-                      className="!h-7 !w-7 !object-contain rounded-xs"
+                      className="h-7 w-7 object-contain rounded-xs"
                       referrerPolicy="no-referrer"
                     />
                   ) : (

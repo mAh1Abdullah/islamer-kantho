@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
 import {
@@ -13,7 +13,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { toBengaliNumber } from "../../utils/articleContent.utils";
-import { useArticleSpeech } from "../../hooks/useArticleSpeech";
+import { useArticleSpeech } from "@features/articles/hooks/useArticleSpeech";
 
 const SPEED_OPTIONS = [
   { label: "০.৭৫x", rate: 0.75 },
@@ -24,10 +24,31 @@ const SPEED_OPTIONS = [
 
 export function AudioReader({ chunks = [], className }) {
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
+  const speedMenuRef = useRef(null);
   const resetKey = useMemo(
     () => (Array.isArray(chunks) ? chunks.join("||") : ""),
     [chunks]
   );
+
+  useEffect(() => {
+    if (!showSpeedMenu) return;
+    const handleOutsideClick = (event) => {
+      if (speedMenuRef.current && !speedMenuRef.current.contains(event.target)) {
+        setShowSpeedMenu(false);
+      }
+    };
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        setShowSpeedMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [showSpeedMenu]);
 
   const {
     segments,
@@ -178,7 +199,7 @@ export function AudioReader({ chunks = [], className }) {
             </button>
           )}
 
-          <div className="relative">
+          <div className="relative" ref={speedMenuRef}>
             <button
               type="button"
               onClick={() => setShowSpeedMenu((prev) => !prev)}

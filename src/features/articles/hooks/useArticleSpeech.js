@@ -1,18 +1,21 @@
+/**
+ * @fileoverview Bengali article narration hook using cached `/api/tts` audio
+ * with pre-fetching and offline Web Speech API fallback.
+ */
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
+import { normalizeSpeechSegments } from "@/utils/tts.utils";
 import {
-  normalizeSpeechSegments,
-  selectBestBengaliVoice,
-} from "../utils/tts.utils";
+  clearAudioBlobCache,
+  fetchChunkAudioBlobUrl,
+} from "../utils/ttsAudioCache";
+import {
+  speakChunkWithWebSpeech,
+  subscribeBengaliVoice,
+} from "../utils/webSpeechDriver";
 
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-/**
- * Reliable Bengali article voice-over hook.
- * Uses cached server-synthesized Bengali audio (/api/tts) via a single gesture-unlocked
- * HTMLAudioElement with pre-fetching, and falls back to chunked Web Speech API when offline
- * and a Bengali OS/browser voice is available.
- */
 export function useArticleSpeech({
   items = [],
   resetKey = null,
@@ -20,7 +23,7 @@ export function useArticleSpeech({
 } = {}) {
   const segments = useMemo(() => normalizeSpeechSegments(items), [items]);
 
-  const [ttsStatus, setTtsStatus] = useState("idle"); // "idle" | "loading" | "playing" | "paused"
+  const [ttsStatus, setTtsStatus] = useState("idle");
   const [currentSegmentIndex, setCurrentSegmentIndex] = useState(0);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [hasBengaliVoice, setHasBengaliVoice] = useState(false);
@@ -33,13 +36,14 @@ export function useArticleSpeech({
   const rateRef = useRef(1);
   const voiceRef = useRef(null);
   const sessionIdRef = useRef(0);
-  const engineRef = useRef("audio"); // "audio" | "speech"
+  const engineRef = useRef("audio");
   const audioRef = useRef(null);
   const isAudioUnlockedRef = useRef(false);
   const abortControllerRef = useRef(null);
   const blobCacheRef = useRef(new Map());
   const inFlightCacheRef = useRef(new Map());
   const keepAliveTimerRef = useRef(null);
+  const playChunkRef = useRef(null);
   const onActiveBlockChangeRef = useRef(onActiveBlockChange);
 
   useEffect(() => {
@@ -55,18 +59,6 @@ export function useArticleSpeech({
       clearInterval(keepAliveTimerRef.current);
       keepAliveTimerRef.current = null;
     }
-  }, []);
-
-  const clearBlobCache = useCallback(() => {
-    blobCacheRef.current.forEach((url) => {
-      try {
-        URL.revokeObjectURL(url);
-      } catch {
-        // Ignore revoke errors
-      }
-    });
-    blobCacheRef.current.clear();
-    inFlightCacheRef.current.clear();
   }, []);
 
   const ensureAudioElement = useCallback(() => {
@@ -87,38 +79,24 @@ export function useArticleSpeech({
       audio.src = SILENT_WAV_DATA_URI;
       const playPromise = audio.play();
       if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(() => {});
+        playPromise.catch((error) => {
+          if (process.env.NODE_ENV !== "production") {
+            console.warn("[tts] Silent gesture unlock warning:", error);
+          }
+        });
       }
-    } catch {
-      // Ignore silent unlock failure
+    } catch (error) {
+      if (process.env.NODE_ENV !== "production") {
+        console.warn("[tts] Audio unlock skipped:", error);
+      }
     }
   }, [ensureAudioElement]);
 
-  // Detect optional Bengali browser voice for offline fallback
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      return undefined;
-    }
-
-    const updateVoice = () => {
-      const voices = window.speechSynthesis.getVoices() || [];
-      const bnVoice = selectBestBengaliVoice(voices);
+    return subscribeBengaliVoice((bnVoice) => {
       voiceRef.current = bnVoice;
       setHasBengaliVoice(Boolean(bnVoice));
-    };
-
-    updateVoice();
-    const synth = window.speechSynthesis;
-    if (typeof synth.addEventListener === "function") {
-      synth.addEventListener("voiceschanged", updateVoice);
-      return () => {
-        synth.removeEventListener("voiceschanged", updateVoice);
-      };
-    }
-    synth.onvoiceschanged = updateVoice;
-    return () => {
-      synth.onvoiceschanged = null;
-    };
+    });
   }, []);
 
   const stopAllEngines = useCallback(() => {
@@ -134,8 +112,10 @@ export function useArticleSpeech({
         audioRef.current.pause();
         audioRef.current.removeAttribute("src");
         audioRef.current.load();
-      } catch {
-        // Ignore cleanup errors
+      } catch (error) {
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[tts] Audio reset error:", error);
+        }
       }
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -158,11 +138,10 @@ export function useArticleSpeech({
     onActiveBlockChangeRef.current?.(null);
   }, [stopAllEngines]);
 
-  // Stop & clear cached audio when switching articles
   useEffect(() => {
     sessionIdRef.current += 1;
     stopAllEngines();
-    clearBlobCache();
+    clearAudioBlobCache(blobCacheRef.current, inFlightCacheRef.current);
     statusRef.current = "idle";
     segmentIndexRef.current = 0;
     chunkIndexRef.current = 0;
@@ -170,47 +149,17 @@ export function useArticleSpeech({
     setCurrentSegmentIndex(0);
     setTtsError(null);
     onActiveBlockChangeRef.current?.(null);
-  }, [resetKey, stopAllEngines, clearBlobCache]);
+  }, [resetKey, stopAllEngines]);
 
-  // Cleanup on unmount
   useEffect(() => {
+    const blobCache = blobCacheRef.current;
+    const inFlightCache = inFlightCacheRef.current;
     return () => {
       sessionIdRef.current += 1;
       stopAllEngines();
-      clearBlobCache();
+      clearAudioBlobCache(blobCache, inFlightCache);
     };
-  }, [stopAllEngines, clearBlobCache]);
-
-  const fetchChunkAudioUrl = useCallback(async (text, signal) => {
-    const cached = blobCacheRef.current.get(text);
-    if (cached) return cached;
-
-    if (inFlightCacheRef.current.has(text)) {
-      return inFlightCacheRef.current.get(text);
-    }
-
-    const promise = (async () => {
-      const res = await fetch(
-        `/api/tts?lang=bn&q=${encodeURIComponent(text)}`,
-        { signal }
-      );
-      if (!res.ok) {
-        throw new Error(`TTS HTTP ${res.status}`);
-      }
-      const blob = await res.blob();
-      if (!blob || blob.size === 0) {
-        throw new Error("Empty TTS audio blob");
-      }
-      const objectUrl = URL.createObjectURL(blob);
-      blobCacheRef.current.set(text, objectUrl);
-      return objectUrl;
-    })().finally(() => {
-      inFlightCacheRef.current.delete(text);
-    });
-
-    inFlightCacheRef.current.set(text, promise);
-    return promise;
-  }, []);
+  }, [stopAllEngines]);
 
   const getNextChunkCoords = useCallback((segIdx, chkIdx) => {
     const segs = segmentsRef.current;
@@ -231,14 +180,18 @@ export function useArticleSpeech({
       const nextText =
         segmentsRef.current[next.segmentIdx]?.chunks?.[next.chunkIdx];
       if (!nextText || blobCacheRef.current.has(nextText)) return;
-      fetchChunkAudioUrl(nextText).catch(() => {
-        // Silent prefetch failure; handled on active playback if still offline
+      fetchChunkAudioBlobUrl({
+        text: nextText,
+        blobCache: blobCacheRef.current,
+        inFlightCache: inFlightCacheRef.current,
+      }).catch((error) => {
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[tts] Prefetch skipped:", error);
+        }
       });
     },
-    [getNextChunkCoords, fetchChunkAudioUrl]
+    [getNextChunkCoords]
   );
-
-  const playChunkRef = useRef(null);
 
   const advanceOrFinish = useCallback(
     (segIdx, chkIdx, sessionId) => {
@@ -260,81 +213,51 @@ export function useArticleSpeech({
     [getNextChunkCoords, stop]
   );
 
-  const speakWithWebSpeechFallback = useCallback(
+  const tryWebSpeechFallback = useCallback(
     (chunkText, segIdx, chkIdx, sessionId) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        return false;
-      }
-
-      const synth = window.speechSynthesis;
-      const freshVoices = synth.getVoices() || [];
-      const bnVoice = voiceRef.current || selectBestBengaliVoice(freshVoices);
-
-      if (!bnVoice) {
-        return false;
-      }
-
-      engineRef.current = "speech";
-      voiceRef.current = bnVoice;
-      setHasBengaliVoice(true);
-
-      if (synth.paused) {
-        synth.resume();
-      }
-
-      const utterance = new window.SpeechSynthesisUtterance(chunkText);
-      utterance.voice = bnVoice;
-      utterance.lang = bnVoice.lang || "bn-BD";
-      utterance.rate = rateRef.current || 1;
-
-      utterance.onstart = () => {
-        if (sessionId !== sessionIdRef.current) return;
-        statusRef.current = "playing";
-        setTtsStatus("playing");
-      };
-
-      utterance.onend = () => {
-        clearKeepAlive();
-        advanceOrFinish(segIdx, chkIdx, sessionId);
-      };
-
-      utterance.onerror = (event) => {
-        clearKeepAlive();
-        if (sessionId !== sessionIdRef.current) return;
-        if (event?.error === "canceled" || event?.error === "interrupted") {
-          return;
-        }
-        sessionIdRef.current += 1;
-        statusRef.current = "idle";
-        setTtsStatus("idle");
-        setTtsError("এই ডিভাইসে অডিও পাঠ চালু করা যায়নি।");
-        onActiveBlockChangeRef.current?.(null);
-      };
-
-      clearKeepAlive();
-      statusRef.current = "playing";
-      setTtsStatus("playing");
-      synth.speak(utterance);
-
-      // Keep Chromium SpeechSynthesis alive if a chunk approaches 10+ seconds
-      keepAliveTimerRef.current = setInterval(() => {
-        if (
-          sessionId !== sessionIdRef.current ||
-          statusRef.current !== "playing"
-        ) {
-          clearKeepAlive();
-          return;
-        }
-        if (synth.speaking && !synth.paused) {
-          synth.pause();
-          synth.resume();
-        }
-      }, 10000);
-
-      return true;
+      const started = speakChunkWithWebSpeech({
+        chunkText,
+        cachedVoice: voiceRef.current,
+        rate: rateRef.current,
+        isSessionActive: () =>
+          sessionId === sessionIdRef.current &&
+          statusRef.current === "playing",
+        clearKeepAlive,
+        setKeepAliveTimer: (timer) => {
+          keepAliveTimerRef.current = timer;
+        },
+        onResolvedVoice: (bnVoice) => {
+          engineRef.current = "speech";
+          voiceRef.current = bnVoice;
+          setHasBengaliVoice(true);
+        },
+        onStart: () => {
+          statusRef.current = "playing";
+          setTtsStatus("playing");
+        },
+        onEnd: () => {
+          advanceOrFinish(segIdx, chkIdx, sessionId);
+        },
+        onError: (msg) => {
+          sessionIdRef.current += 1;
+          statusRef.current = "idle";
+          setTtsStatus("idle");
+          setTtsError(msg);
+          onActiveBlockChangeRef.current?.(null);
+        },
+      });
+      return started;
     },
     [advanceOrFinish, clearKeepAlive]
   );
+
+  const failPlayback = useCallback((message) => {
+    sessionIdRef.current += 1;
+    statusRef.current = "idle";
+    setTtsStatus("idle");
+    setTtsError(message);
+    onActiveBlockChangeRef.current?.(null);
+  }, []);
 
   const playChunk = useCallback(
     async (segIdx, chkIdx = 0, { fromTransition = false } = {}) => {
@@ -358,12 +281,8 @@ export function useArticleSpeech({
 
       sessionIdRef.current += 1;
       const mySessionId = sessionIdRef.current;
-
-      if (!fromTransition) {
-        stopAllEngines();
-      } else {
-        clearKeepAlive();
-      }
+      if (!fromTransition) stopAllEngines();
+      else clearKeepAlive();
 
       segmentIndexRef.current = segIdx;
       chunkIndexRef.current = chkIdx;
@@ -378,16 +297,8 @@ export function useArticleSpeech({
 
       const audio = ensureAudioElement();
       if (!audio) {
-        const fallbackOk = speakWithWebSpeechFallback(
-          chunkText,
-          segIdx,
-          chkIdx,
-          mySessionId
-        );
-        if (!fallbackOk) {
-          statusRef.current = "idle";
-          setTtsStatus("idle");
-          setTtsError("আপনার ব্রাউজারে অডিও পাঠ সুবিধা পাওয়া যায়নি।");
+        if (!tryWebSpeechFallback(chunkText, segIdx, chkIdx, mySessionId)) {
+          failPlayback("আপনার ব্রাউজারে অডিও পাঠ সুবিধা পাওয়া যায়নি।");
         }
         return;
       }
@@ -396,27 +307,22 @@ export function useArticleSpeech({
       abortControllerRef.current = controller;
 
       try {
-        const objectUrl = await fetchChunkAudioUrl(chunkText, controller.signal);
+        const objectUrl = await fetchChunkAudioBlobUrl({
+          text: chunkText,
+          signal: controller.signal,
+          blobCache: blobCacheRef.current,
+          inFlightCache: inFlightCacheRef.current,
+        });
         if (mySessionId !== sessionIdRef.current) return;
 
         engineRef.current = "audio";
-        audio.onended = () => {
-          advanceOrFinish(segIdx, chkIdx, mySessionId);
-        };
+        audio.onended = () => advanceOrFinish(segIdx, chkIdx, mySessionId);
         audio.onerror = () => {
           if (mySessionId !== sessionIdRef.current) return;
-          const fallbackOk = speakWithWebSpeechFallback(
-            chunkText,
-            segIdx,
-            chkIdx,
-            mySessionId
-          );
-          if (!fallbackOk) {
-            sessionIdRef.current += 1;
-            statusRef.current = "idle";
-            setTtsStatus("idle");
-            setTtsError("অডিও পাঠ চালু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।");
-            onActiveBlockChangeRef.current?.(null);
+          if (!tryWebSpeechFallback(chunkText, segIdx, chkIdx, mySessionId)) {
+            failPlayback(
+              "অডিও পাঠ চালু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।"
+            );
           }
         };
 
@@ -436,21 +342,10 @@ export function useArticleSpeech({
         if (mySessionId !== sessionIdRef.current || err?.name === "AbortError") {
           return;
         }
-
-        const fallbackOk = speakWithWebSpeechFallback(
-          chunkText,
-          segIdx,
-          chkIdx,
-          mySessionId
-        );
-        if (!fallbackOk) {
-          sessionIdRef.current += 1;
-          statusRef.current = "idle";
-          setTtsStatus("idle");
-          setTtsError(
+        if (!tryWebSpeechFallback(chunkText, segIdx, chkIdx, mySessionId)) {
+          failPlayback(
             "অডিও পাঠ চালু করা যায়নি। ইন্টারনেট সংযোগ বা ব্রাউজারের বাংলা ভয়েস পরীক্ষা করুন।"
           );
-          onActiveBlockChangeRef.current?.(null);
         }
       }
     },
@@ -460,10 +355,10 @@ export function useArticleSpeech({
       stopAllEngines,
       clearKeepAlive,
       ensureAudioElement,
-      fetchChunkAudioUrl,
+      tryWebSpeechFallback,
+      failPlayback,
       advanceOrFinish,
       prefetchNextChunk,
-      speakWithWebSpeechFallback,
     ]
   );
 
@@ -486,18 +381,15 @@ export function useArticleSpeech({
 
   const togglePlayPause = useCallback(() => {
     if (!segmentsRef.current.length) return;
-
     if (statusRef.current === "idle") {
       unlockAudioGesture();
       playChunk(segmentIndexRef.current || 0, chunkIndexRef.current || 0);
       return;
     }
-
     if (statusRef.current === "loading") {
       stop();
       return;
     }
-
     if (statusRef.current === "playing") {
       statusRef.current = "paused";
       setTtsStatus("paused");
@@ -509,7 +401,6 @@ export function useArticleSpeech({
       }
       return;
     }
-
     if (statusRef.current === "paused") {
       unlockAudioGesture();
       if (engineRef.current === "audio" && audioRef.current?.src) {
@@ -527,17 +418,15 @@ export function useArticleSpeech({
 
   const prevSegment = useCallback(() => {
     unlockAudioGesture();
-    const prevIdx = Math.max(0, segmentIndexRef.current - 1);
-    playChunk(prevIdx, 0);
+    playChunk(Math.max(0, segmentIndexRef.current - 1), 0);
   }, [unlockAudioGesture, playChunk]);
 
   const nextSegment = useCallback(() => {
     unlockAudioGesture();
-    const nextIdx = Math.min(
-      segmentsRef.current.length - 1,
-      segmentIndexRef.current + 1
+    playChunk(
+      Math.min(segmentsRef.current.length - 1, segmentIndexRef.current + 1),
+      0
     );
-    playChunk(nextIdx, 0);
   }, [unlockAudioGesture, playChunk]);
 
   const restart = useCallback(() => {
@@ -549,7 +438,6 @@ export function useArticleSpeech({
     (newRate) => {
       setPlaybackRate(newRate);
       rateRef.current = newRate;
-
       if (engineRef.current === "audio" && audioRef.current) {
         audioRef.current.playbackRate = newRate;
       } else if (

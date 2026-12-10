@@ -1,118 +1,75 @@
-# Architecture & Data Flow Guide
+# System Architecture (`docs/ARCHITECTURE.md`)
 
-This document details the technical architecture, data flow, mobile responsiveness engineering, and key design decisions behind **Islamer Kantho (ইসলামের কন্ঠ)**.
+**Islamer Kantho (ইসলামের কন্ঠ)** follows a feature-modular **Next.js Pages Router** architecture backed by a shared platform layer (`src/shared/`), domain feature modules (`src/features/`), and thin HTTP/page entrypoints (`src/pages/`).
 
 ---
 
-## 1. High-Level System Architecture
+## 1. Data Flow Overview
 
-Islamer Kantho uses a layered **Next.js Pages Router** architecture that separates modular presentation components, page routing, serverless HTTP endpoints, and Sanity CMS data services:
+```mermaid
+flowchart TD
+    Browser[Client Browser / React 18 UI]
+    Pages[Thin Pages Router Entrypoints<br/>src/pages/*]
+    API[Next.js API Handlers<br/>src/pages/api/*]
+    Features[Feature Hooks & Modules<br/>src/features/*]
+    Repo[CMS Repositories & Fallback<br/>src/shared/cms/*]
+    Sanity[(Sanity Content Lake)]
+    Aladhan[(Aladhan & IP Geolocation APIs)]
+    Solar[Shared Astronomical Solar Math<br/>prayerSchedule.utils.js]
 
-```text
-┌───────────────────────────────────────────────────────────────────────────┐
-│                         Client Browser (React 18)                         │
-│  • Pure-Vector BrandLogo System (Full, Wordmark, Emblem · Dark / Light)   │
-│  • Responsive NavigationMenu (Desktop Bar + Mobile Category Collapse)     │
-│  • Interactive Article Reader (Web Speech API TTS, Font Scale, Bookmarks) │
-│  • SWR Live Queries (/api/prayer-times, /api/search, /api/articles)       │
-└───────────────────┬───────────────────────────────────┬───────────────────┘
-                    │                                   │
-       Page Request │ (SSG / ISR / SSR)       AJAX Fetch│ (JSON)
-                    ▼                                   ▼
-┌───────────────────────────────────┐ ┌─────────────────────────────────────┐
-│      Next.js Pages (`src/pages`)  │ │   Next.js API Routes (`pages/api`)  │
-│  • index.jsx (SSG + ISR)          │ │  • GET  /api/articles               │
-│  • article/[slug].jsx (SSG + ISR) │ │  • GET  /api/search                 │
-│  • category/[slug].jsx (SSR)      │ │  • GET  /api/prayer-times           │
-│  • archive/index.jsx (SSR)        │ │  • POST /api/revalidate             │
-│  • gallery/index.jsx (SSG + ISR)  │ └─────────────────┬───────────────────┘
-│  • [slug].jsx (SSG + ISR)         │                   │
-└───────────────────┬───────────────┘                   │
-                    │                                   │
-                    └─────────────────┬─────────────────┘
-                                      ▼
-                    ┌───────────────────────────────────┐
-                    │       CMS Data Service Layer      │
-                    │  (`src/services/sanity.service`)  │
-                    │  • Lean Card vs Detail GROQ       │
-                    │  • Deduplication & Pagination     │
-                    │  • Resilient Bengali Fallback DB  │
-                    └─────────────────┬─────────────────┘
-                                      ▼
-                    ┌───────────────────────────────────┐
-                    │       Sanity Client Library       │
-                    │       (`src/lib/sanity.js`)       │
-                    │  • Placeholder-Safe Config Guard  │
-                    │  • Safe Image URL Builder         │
-                    └───────────────────────────────────┘
+    Browser -->|SSR / ISR Route Load| Pages
+    Browser -->|Client Hydration & Interactions| Features
+    Features -->|SWR / Fetch| API
+    Pages -->|getStaticProps / getServerSideProps| Repo
+    API -->|/api/articles, /api/search| Repo
+    Repo -->|hasSanityConfig === true| Sanity
+    Repo -->|Offline / Unconfigured Fallback| Repo
+    API -->|/api/prayer-times, /api/location| Aladhan
+    API -->|Upstream Timeout / Offline Fallback| Solar
+    Sanity -->|POST /api/revalidate Webhook| Pages
 ```
 
 ---
 
-## 2. Hybrid Rendering Strategy (SSG, ISR & SSR)
+## 2. Folder Responsibilities
 
-The application combines Static Site Generation (SSG), Incremental Static Regeneration (ISR), and Server-Side Rendering (SSR) based on each route's access pattern:
-
-1. **Homepage (`src/pages/index.jsx`) — SSG with ISR**:
-   - Pre-renders featured, recommended, and initial recent articles at build time and revalidates in the background (`revalidate: 43200`).
-   - Subsequent pagination ("আরও প্রবন্ধ দেখুন") fetches incremental batches client-side via `GET /api/articles?offset=N&limit=9`.
-2. **Article Reading Pages (`src/pages/article/[slug].jsx`) — SSG with `fallback: true`**:
-   - Pre-renders known article slugs from `getAllPostsWithSlug()` and supports on-demand generation for newly published Sanity articles.
-3. **Archive & Category Pages (`src/pages/archive/index.jsx`, `src/pages/category/[slug].jsx`) — SSR with Edge Caching**:
-   - Uses `getServerSideProps` with `Cache-Control: public, s-maxage=3600, stale-while-revalidate=86400` so category listings remain fresh while benefiting from Vercel CDN edge caching.
-4. **On-Demand Webhook Revalidation (`src/pages/api/revalidate.js`)**:
-   - Verifies `SANITY_REVALIDATE_SECRET` and triggers `res.revalidate()` across affected routes (`/`, `/archive`, `/gallery`, `/article/[slug]`, `/category/[slug]`) when Sanity content is updated.
+| Layer | Directory | Responsibility |
+| :--- | :--- | :--- |
+| **Routes & APIs** | `src/pages/` | Thin Next.js Pages Router views and HTTP API handlers (`articles`, `search`, `prayer-times`, `location`, `tts`, `revalidate`). Orchestrates props and delegates logic to features and repositories. |
+| **Feature Modules** | `src/features/<domain>/` | Domain-scoped hooks, subcomponents, constants, and pure helpers (`articles`, `gallery`, `navigation`, `prayer-times`, `search`, `widgets`). |
+| **Shared Platform** | `src/shared/` | Cross-cutting infrastructure with zero UI coupling: Sanity CMS repositories (`shared/cms/`), safe browser storage & clipboard utilities (`shared/browser/`), JSDoc `@typedef` domain contracts (`shared/types/`), and central constants (`shared/constants/`). |
+| **Presentation Shell** | `src/components/` | Reusable layout primitives (`Layout`, `Header`, `Footer`, `SEO`, `BrandLogo`, `ArchivePostCard`, `Widgets`, `Article`). |
+| **Pure Utilities** | `src/utils/` | Stateless formatting, URL sanitization, Bengali calendar/numeral formatting, Portable Text indexing, TTS chunking, and chronological article ranking. |
+| **Sanity Client** | `src/lib/sanity.js` | Guarded Sanity client factory (`hasSanityConfig`) and fallback-safe `imageBuilder`. |
 
 ---
 
-## 3. Pure-Vector Brand Identity System (`src/components/BrandLogo`)
+## 3. Core Architectural Flows
 
-To eliminate raster blur on high-DPI mobile screens and avoid font-loading shifts, the brand mark is engineered as a resolution-independent SVG system:
+### A. Article Delivery & Chronological Feed
+1. **SSG + ISR (`src/pages/index.jsx`, `src/pages/article/[slug].jsx`, `src/pages/[slug].jsx`)**: Pages fetch from `@shared/cms/article.repository` and `@shared/cms/site.repository` during build/revalidation.
+2. **SSR Archives (`src/pages/archive/index.jsx`, `src/pages/category/[slug].jsx`)**: Server-render initial pages with CDN `s-maxage=3600` headers and hydrate client pagination via `@features/articles/hooks/usePaginatedArticles` against `GET /api/articles`.
+3. **Chronological Ordering (`src/utils/articleRanking.utils.js`)**: Both repository fallbacks and client feeds sort newest-first by explicit publish timestamp (`date.publishedAt` / `publishedAt` / `publishedDate`), deduplicating by `slug`.
+4. **On-Demand ISR (`src/pages/api/revalidate.js`)**: Validates HMAC signatures (`sanity-webhook-signature`) or Bearer secret (`SANITY_REVALIDATE_SECRET`) and calls `revalidateTag` + `res.revalidate` cleanly.
 
-- **Shared Path Geometry (`src/components/BrandLogo/logoPaths.js`)**:
-  - Stores pure SVG `<path>` outlines for the hexagonal mosque crest (outer shield, minaret with lantern windows, Mughal dome, 7-arch Mihrab arcade, crescent finial, celestial star constellation, and lower chevron filigree) and the calligraphic Bengali wordmark (`ইসলামের কণ্ঠ`) with its dimensional offset rim.
-- **Theme-Aware React Component (`src/components/BrandLogo/index.jsx`)**:
-  - Supports `variant="full" | "wordmark" | "emblem"` and `theme="dark" | "light"`.
-  - On dark emerald surfaces (`#044f4f` in Header and Footer), renders crisp white letterforms and mosque silhouette paired with warm cream-gold (`#D1BB9E`) offset depth rim, shield frame, stars, and crescent.
-  - On light surfaces (and in the standalone `public/img/branding/logo.svg` asset), renders deep emerald (`#044f4f`) letterforms with a soft slate-teal dimensional rim.
+### B. Resilient Sanity CMS Repository Layer (`src/shared/cms/`)
+- `projections.groq.js`: Shared GROQ fields and queries for lean article cards vs. full article details.
+- `fallback.fixtures.js`: Complete Bengali scholarly articles, categories, galleries, and institutional pages used seamlessly when `hasSanityConfig` is `false` or network fetches fail.
+- `article.repository.js` & `site.repository.js`: Public repository functions with guarded network calls and deterministic fallback parity.
 
----
+### C. Division Prayer Times (`src/features/prayer-times/`)
+1. `useDivisionPrayerTimes` checks stored manual/auto preferences (`ik_prayer_city_index`, `ik_prayer_location_source`) via `@shared/browser/storage.utils`.
+2. On first visit or clicking the `MapPin` locate button, resolution tries browser Geolocation first (`findNearestBangladeshDivision` across all 8 Bangladesh divisions) and falls back to `GET /api/location` (Edge geo headers -> `ipwho.is`).
+3. Daily schedules synchronize with `GET /api/prayer-times` (Aladhan API with timeout fallback to shared solar astronomy math `calculateAstronomicalPrayers24Hour` in `prayerSchedule.utils.js`).
 
-## 4. Resilient Sanity CMS Integration & Zero-Crash Fallback
-
-A core architectural requirement is that the application must build and run without runtime 404 errors even when `NEXT_PUBLIC_SANITY_PROJECT_ID` is blank, unconfigured, or set to a placeholder:
-
-- **Placeholder-Safe Credential Validation (`src/lib/sanity.js`)**:
-  - Exports `hasSanityConfig`, verifying that `NEXT_PUBLIC_SANITY_PROJECT_ID` is a genuine project ID (`^[a-z0-9-]+$`) and explicitly rejecting placeholders such as `"your-sanity-project-id"`, `"placeholder"`, `"unconfigured"`, `"example"`, `"undefined"`, or `"null"`.
-  - Wraps the Sanity client in `createSafeClient()` and provides a chainable fallback `imageBuilder()` that resolves local asset paths (`/img/banner.jpg`) when Sanity image references are absent.
-- **Automatic Fallback Dataset (`src/services/sanity.service.js`)**:
-  - Every service function (`getAllPosts`, `getFeaturedPost`, `getRecommendedPost`, `getPostAndMorePosts`, `searchPosts`, `getPageBySlug`, `getAllGalleries`) checks `hasSanityConfig` and wraps remote fetches in `try/catch`, seamlessly serving rich Bengali scholarly content when offline or unconfigured.
-
----
-
-## 5. Mobile Responsiveness & Viewport Architecture
-
-The UI is engineered for zero horizontal overflow and comfortable Bengali reading ergonomics from `320px` smartphones up to `1440px+` desktop displays:
-
-- **Global Overflow & Scrollbar Discipline (`src/styles/globals.css`)**:
-  - Enforces `max-width: 100vw; overflow-x: hidden;` on `html, body` and defines a cross-browser `.no-scrollbar` utility for horizontal pill/prayer strips.
-- **Single-Row Sticky Header & Responsive Prayer Bar (`src/components/Header`)**:
-  - `NavigationMenu.jsx` keeps the mobile sticky top bar compact (BrandLogo, Search button, and 44x44px Hamburger toggle) and provides an expandable mobile navigation panel with categorized topic tabs.
-  - `SecondaryNavbar.jsx` displays the visitor's city and 5 daily prayer times on the primary row and stacks the Bangla Gregorian/Hijri date cleanly on mobile (`flex-col md:flex-row`) so dates are never pushed off-screen.
-- **Bengali Script Line-Height & Touch Affordances**:
-  - Multi-line Bengali headlines (`HeroBanner`, `BlockPageHeader`, `ArticleHeader`) use generous line-height (`1.35`–`1.45`) and `text-wrap: balance` to prevent upper and lower vowel diacritics from colliding on narrow viewports.
-  - Swiper carousels (`BlockPostCarSlider`) keep navigation buttons within container bounds on mobile (`left-1.5` / `right-1.5`), and `GalleryPage` provides an always-accessible mobile touch action bar alongside desktop hover states.
+### D. Article Narration & Reading Ergonomics (`src/features/articles/`)
+- `buildArticleReadingData()` (`src/utils/articleContent.utils.js`) indexes Portable Text blocks once for both the interactive Table of Contents and TTS chunk boundaries.
+- `useArticleSpeech()` streams synthesized Bengali audio via `/api/tts` (caching blobs in `ttsAudioCache.js` and aborting superseded fetches) and automatically falls back to `window.speechSynthesis` (`webSpeechDriver.js`) when offline.
 
 ---
 
-## 6. Article Reading Suite & Portable Text Pipeline
+## 4. Key Engineering Decisions
 
-The article reading experience (`src/pages/article/[slug].jsx`) coordinates three specialized modules:
-
-1. **Portable Text Content Indexer (`src/utils/articleContent.utils.js`)**:
-   - `buildArticleReadingData(post)` traverses the Sanity Portable Text `body` array once to assign deterministic block keys (`block-${idx}`) and DOM anchor IDs (`#article-block-${blockKey}`).
-   - Produces `ttsSegments`, `tocItems`, and `verseItems`.
-2. **Read Out Loud Audio Engine (`src/components/Article/ArticleReadingToolbar.jsx`)**:
-   - Uses the browser's native `window.speechSynthesis` API with automatic Bengali voice detection (`bn-BD` / `bn-IN`), paragraph-by-paragraph narration, live speed adjustment (`0.75x`–`1.5x`), font-size scaling (`অ- / অ+`), and local bookmark persistence.
-3. **Article-Scoped Scroll Progress (`src/components/Article/ReadingProgressBar.jsx`)**:
-   - Measures scroll progression specifically against `#article-reading-container` inside a `requestAnimationFrame`-throttled passive listener.
+1. **Bun + JSDoc Type Discipline Without Extra Dependencies**: Uses Bun (`1.4+`) for fast dependency installation, test execution (`bun test src`), linting, and production builds (`cross-env NODE_ENV=production`), paired with `jsconfig.json` (`checkJs: true`) and `@shared/types/domain.types.js` JSDoc definitions.
+2. **Zero-Crash Offline/Unconfigured Guarantee**: Every CMS, geolocation, prayer timing, and TTS pipeline degrades deterministically to local data or browser capabilities without runtime errors.
+3. **Single Source of Constants & Browser Wrappers**: Pagination caps, search bounds, timings, and storage keys live in `@shared/constants/app.constants.js`; `localStorage` and clipboard access flow exclusively through `@shared/browser/*`.

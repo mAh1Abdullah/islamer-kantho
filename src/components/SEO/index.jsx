@@ -1,20 +1,13 @@
 import Head from "next/head";
 import { memo } from "react";
+import { safeJsonLdStringify } from "@/utils/url.utils";
 
-const SITE_CONFIG = {
-  siteName: "ইসলামের কন্ঠ",
-  domain: "https://islamerkantho.org",
-  defaultTitle: "ইসলামের কন্ঠ - বাংলা ভাষায় বিশুদ্ধ ইসলামী জ্ঞানের ক্ষেত্র",
-  defaultDescription:
-    "“ইসলামের কন্ঠ” এর মাধ্যমে জনসম্মুখে ‘আহলে সুন্নাত ওয়াল জামাআত’ এর আক্বীদাহ অনুযায়ী ইসলামের সঠিক চিত্র উপস্থাপন, সেই সাথে অপব্যাখ্যা ও ভ্রান্ত ধারনা নিরসনের লক্ষ্যে কাজ করা আমাদের একমাত্র উদ্দেশ্য।",
-  defaultOgImage: "https://islamerkantho.org/img/branding/og_image.jpeg",
-  twitterHandle: "@islamer_kantho",
-  locale: "bn_BD",
-};
+import { SITE_CONFIG } from "@shared/constants/app.constants";
 
 const SEO = ({
   title,
   description,
+  keywords,
   canonicalUrl,
   ogType = "website",
   ogImage,
@@ -24,12 +17,14 @@ const SEO = ({
   categoryName,
   jsonLd,
   noindex = false,
+  noIndex = false,
 }) => {
   const fullTitle = title
     ? `${title} | ${SITE_CONFIG.siteName}`
     : SITE_CONFIG.defaultTitle;
 
   const metaDescription = description || SITE_CONFIG.defaultDescription;
+  const shouldNoIndex = Boolean(noindex || noIndex);
 
   // Format canonical URL
   let fullCanonicalUrl = SITE_CONFIG.domain;
@@ -52,9 +47,10 @@ const SEO = ({
       {/* Basic Metadata */}
       <title>{fullTitle}</title>
       <meta name="description" content={metaDescription} />
+      {keywords && <meta name="keywords" content={keywords} />}
       <link rel="canonical" href={fullCanonicalUrl} />
 
-      {noindex ? (
+      {shouldNoIndex ? (
         <meta name="robots" content="noindex, nofollow" />
       ) : (
         <meta
@@ -96,7 +92,7 @@ const SEO = ({
       {jsonLd && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
         />
       )}
     </Head>

@@ -1,13 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  buildPrayerTimesFrom24HourMap,
+  calculatePrayerTimes,
+  calculateAstronomicalPrayers24Hour,
+} from "@features/prayer-times/utils/prayerSchedule.utils.js";
+import {
   BANGLADESH_CITIES,
   isInsideBangladesh,
   findNearestBangladeshDivision,
   matchBangladeshDivisionByName,
   parseLocationPreference,
-  buildPrayerTimesFrom24HourMap,
-  calculatePrayerTimes,
 } from "./prayerTimes.utils.js";
 
 test("isInsideBangladesh accepts coordinates within Bangladesh and rejects external or invalid ones", () => {
@@ -108,4 +111,12 @@ test("calculatePrayerTimes yields earlier prayer times in eastern Sylhet than we
 
   assert.notEqual(sylhet.maghrib, rajshahi.maghrib);
   assert.notEqual(sylhet.fajr, rajshahi.fajr);
+});
+
+test("calculateAstronomicalPrayers24Hour returns zero-padded 24-hour HH:mm timings", () => {
+  const sampleDate = new Date(Date.UTC(2026, 5, 15, 6, 0));
+  const timings24 = calculateAstronomicalPrayers24Hour(sampleDate, 23.8103, 90.4125);
+  for (const key of ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"]) {
+    assert.match(timings24[key], /^\d{2}:\d{2}$/);
+  }
 });

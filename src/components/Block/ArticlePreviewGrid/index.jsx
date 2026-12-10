@@ -1,20 +1,13 @@
-import { useState, useEffect, useCallback, memo } from "react";
+import { useState, useEffect, useCallback, useRef, memo } from "react";
 import PropTypes from "prop-types";
 import clsx from "clsx";
 import ArchivePostCard from "@/components/card/ArchivePostCard";
 import { sortArticlesChronologically } from "@/utils/articleRanking.utils";
-
-const DEFAULT_FILTER_CATEGORIES = [
-  { title: "সকল বিভাগ", slug: "all" },
-  { title: "তাফসীর", slug: "tafsir" },
-  { title: "হাদীস", slug: "hadith" },
-  { title: "সীরাত", slug: "sirath" },
-  { title: "আকাঈদ", slug: "aqaidh" },
-  { title: "সালাত", slug: "salath" },
-  { title: "পারিবারিক জীবন", slug: "paribarik-jibon" },
-  { title: "তাসাওউফ", slug: "tasauf" },
-  { title: "ইসলামি অর্থনীতি", slug: "islamic-orthonithi" },
-];
+import { PAGINATION_LIMITS } from "@shared/constants/app.constants";
+import {
+  ArticleFilterTabs,
+  ArticleGridSkeleton,
+} from "@features/articles/components/ArticleGridParts";
 
 const ArticlePreviewGrid = ({
   className,
@@ -22,8 +15,8 @@ const ArticlePreviewGrid = ({
   subtitle,
   posts = [],
   isPaginate = false,
-  initialOffset = 9,
-  pageSize = 9,
+  initialOffset = PAGINATION_LIMITS.HOMEPAGE_FEED,
+  pageSize = PAGINATION_LIMITS.HOMEPAGE_FEED,
   activeCategorySlug = "",
   showCategoryFilter = false,
   loading: externalLoading = false,
@@ -42,8 +35,17 @@ const ArticlePreviewGrid = ({
   const [offset, setOffset] = useState(initialOffset || (posts?.length ?? 0));
   const [internalLoading, setInternalLoading] = useState(false);
   const [filterLoading, setFilterLoading] = useState(false);
+  const filterAbortRef = useRef(null);
+  const loadMoreAbortRef = useRef(null);
+  const isLoadingMore = externalLoading || internalLoading;
 
-  // Sync with incoming props when initial posts or activeCategorySlug changes
+  useEffect(() => {
+    return () => {
+      filterAbortRef.current?.abort();
+      loadMoreAbortRef.current?.abort();
+    };
+  }, []);
+
   useEffect(() => {
     setArticles(sortArticlesChronologically(posts || []));
     setCanPaginate(Boolean(isPaginate));
@@ -56,37 +58,45 @@ const ArticlePreviewGrid = ({
     }
   }, [activeCategorySlug]);
 
-  /**
-   * Handle Category Filter Tab Click
-   */
   const handleCategoryChange = useCallback(
     (categorySlug) => {
       if (categorySlug === selectedCategory) return;
       setSelectedCategory(categorySlug);
+      filterAbortRef.current?.abort();
 
-      // If switched back to "all", restore initial posts first and fetch full list if needed
       if (categorySlug === "all") {
+        setFilterLoading(false);
         setArticles(sortArticlesChronologically(posts || []));
         setCanPaginate(Boolean(isPaginate));
         setOffset(initialOffset || (posts?.length ?? 0));
         return;
       }
 
+      const controller = new AbortController();
+      filterAbortRef.current = controller;
       setFilterLoading(true);
       fetch(
         `/api/articles?offset=0&limit=${pageSize}&category=${encodeURIComponent(
           categorySlug
-        )}`
+        )}`,
+        { signal: controller.signal }
       )
-        .then((res) => res.json())
+        .then((res) => {
+          if (!res.ok) throw new Error("Category filter request failed");
+          return res.json();
+        })
         .then((result) => {
+          if (controller.signal.aborted) return;
           setArticles(sortArticlesChronologically(result?.data || []));
           setCanPaginate(Boolean(result?.isPaginate));
           setOffset(result?.offset || (result?.data?.length ?? 0));
           setFilterLoading(false);
         })
-        .catch(() => {
-          // Fallback to client-side filter on initial posts
+        .catch((err) => {
+          if (err?.name === "AbortError") return;
+          if (process.env.NODE_ENV !== "production") {
+            console.warn("[articles] Category API failed, filtering client-side:", err);
+          }
           const clientFiltered = (posts || []).filter(
             (p) =>
               p?.category?.slug === categorySlug ||
@@ -100,16 +110,19 @@ const ArticlePreviewGrid = ({
     [selectedCategory, posts, isPaginate, initialOffset, pageSize]
   );
 
-  /**
-   * Handle Load More Pagination
-   */
   const handleLoadMore = useCallback(() => {
+    if (isLoadingMore) return;
+
     if (externalOnLoadMore && selectedCategory === "all") {
       externalOnLoadMore();
       return;
     }
 
+    loadMoreAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadMoreAbortRef.current = controller;
     setInternalLoading(true);
+
     const categoryQuery =
       selectedCategory && selectedCategory !== "all"
         ? `&category=${encodeURIComponent(selectedCategory)}`
@@ -117,9 +130,15 @@ const ArticlePreviewGrid = ({
           ? `&category=${encodeURIComponent(activeCategorySlug)}`
           : "";
 
-    fetch(`/api/articles?offset=${offset}&limit=${pageSize}${categoryQuery}`)
-      .then((res) => res.json())
+    fetch(`/api/articles?offset=${offset}&limit=${pageSize}${categoryQuery}`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Failed to load more articles");
+        return res.json();
+      })
       .then((result) => {
+        if (controller.signal.aborted) return;
         if (result?.data) {
           setArticles((prev) =>
             sortArticlesChronologically([...prev, ...result.data])
@@ -129,10 +148,15 @@ const ArticlePreviewGrid = ({
         }
         setInternalLoading(false);
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err?.name === "AbortError") return;
+        if (process.env.NODE_ENV !== "production") {
+          console.warn("[articles] Load more failed:", err);
+        }
         setInternalLoading(false);
       });
   }, [
+    isLoadingMore,
     externalOnLoadMore,
     selectedCategory,
     activeCategorySlug,
@@ -140,11 +164,8 @@ const ArticlePreviewGrid = ({
     pageSize,
   ]);
 
-  const isLoadingMore = externalLoading || internalLoading;
-
   return (
     <div className={clsx("w-full", className)}>
-      {/* Optional Section Header & Category Filter Bar */}
       {(title || showCategoryFilter) && (
         <div className="mb-8 space-y-4">
           {title && (
@@ -165,64 +186,19 @@ const ArticlePreviewGrid = ({
             </div>
           )}
 
-          {/* Interactive Category Filter Tabs */}
           {showCategoryFilter && (
-            <div
-              role="tablist"
-              aria-label="বিভাগ অনুযায়ী প্রবন্ধ ফিল্টার করুন"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar"
-            >
-              {DEFAULT_FILTER_CATEGORIES.map((cat) => {
-                const isActive = selectedCategory === cat.slug;
-                return (
-                  <button
-                    key={cat.slug}
-                    type="button"
-                    role="tab"
-                    aria-selected={isActive}
-                    onClick={() => handleCategoryChange(cat.slug)}
-                    className={clsx(
-                      "px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer",
-                      isActive
-                        ? "bg-primary text-secondary shadow-2xs"
-                        : "bg-white text-slate-700 border border-slate-200 hover:border-secondary hover:text-primary"
-                    )}
-                  >
-                    {cat.title}
-                  </button>
-                );
-              })}
-            </div>
+            <ArticleFilterTabs
+              selectedCategory={selectedCategory}
+              onSelectCategory={handleCategoryChange}
+            />
           )}
         </div>
       )}
 
-      {/* Filter Loading Indicator */}
       {filterLoading ? (
-        <div
-          className={
-            variant === "feed"
-              ? "w-full flex flex-col gap-5 mb-10"
-              : clsx("w-full grid gap-6 md:gap-7 mb-10", gridColsClass)
-          }
-        >
-          {[1, 2, 3].map((item) => (
-            <div
-              key={item}
-              className="h-[220px] rounded-xl bg-white border border-slate-200 p-4 animate-pulse flex flex-col justify-between"
-            >
-              <div className="w-full h-24 bg-slate-200 rounded-lg" />
-              <div className="space-y-2.5 my-3">
-                <div className="h-3 w-24 bg-slate-200 rounded" />
-                <div className="h-5 w-full bg-slate-200 rounded" />
-              </div>
-              <div className="h-3 w-32 bg-slate-200 rounded" />
-            </div>
-          ))}
-        </div>
+        <ArticleGridSkeleton variant={variant} gridColsClass={gridColsClass} />
       ) : articles && articles.length > 0 ? (
         variant === "feed" ? (
-          /* Single-Column Chronological Feed (Newest on Top) */
           <div className="w-full flex flex-col gap-5">
             {articles.map((article, idx) => (
               <ArchivePostCard
@@ -234,7 +210,6 @@ const ArticlePreviewGrid = ({
             ))}
           </div>
         ) : (
-          /* Responsive Multi-Column Article Preview Grid */
           <div className={clsx("w-full grid gap-6 md:gap-7", gridColsClass)}>
             {articles.map((article, idx) => (
               <ArchivePostCard
@@ -247,7 +222,6 @@ const ArticlePreviewGrid = ({
           </div>
         )
       ) : (
-        /* Empty State */
         <div className="w-full py-14 px-6 text-center bg-white rounded-xl border border-slate-200 max-w-xl mx-auto my-4">
           <p className="text-slate-600 text-sm font-medium mb-4">
             {emptyMessage}
@@ -264,7 +238,6 @@ const ArticlePreviewGrid = ({
         </div>
       )}
 
-      {/* Load More Pagination */}
       {canPaginate && !filterLoading && (
         <div className="w-full pt-10 flex justify-center items-center">
           <button

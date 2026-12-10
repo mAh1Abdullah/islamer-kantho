@@ -1,24 +1,35 @@
-import SEO, { SITE_CONFIG } from "../components/SEO";
+import SEO from "../components/SEO";
 import { useRouter } from "next/router";
 import Layout from "../components/Layout";
 import BlockPageHeader from "../components/Block/BlockPageHeader";
 import SingleArticleContent from "../components/Article/SingleArticleContent";
 import ReadingProgressBar from "../components/Article/ReadingProgressBar";
-import { getAllPagesWithSlug, getPageBySlug, getSiteSettings } from "@/services/sanity.service";
+import {
+  getAllPagesWithSlug,
+  getPageBySlug,
+  getSiteSettings,
+} from "@shared/cms/site.repository";
 
 export default function Page({ page, settings, preview }) {
   const router = useRouter();
+  const seoKeywords = Array.isArray(page?.seo?.keywords)
+    ? page.seo.keywords.join(", ")
+    : typeof page?.seo?.keywords === "string"
+      ? page.seo.keywords
+      : undefined;
 
   return (
     <Layout preview={preview} settings={settings}>
       {router.isFallback ? (
         <p className="p-10 text-center">Loading…</p>
+      ) : !page ? (
+        <p className="p-10 text-center">পৃষ্ঠাটি পাওয়া যায়নি।</p>
       ) : (
         <>
           <SEO
             title={page.seo?.metaTitle || page.title}
             description={page.seo?.metaDescription}
-            keywords={page.seo?.keywords?.join(", ")}
+            keywords={seoKeywords}
             canonicalUrl={`/${page.slug}`}
             ogType="website"
             ogImage={page.seo?.ogImageUrl}

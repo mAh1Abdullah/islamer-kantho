@@ -1,28 +1,28 @@
-import SEO, { SITE_CONFIG } from "../../components/SEO";
-import { useState, useCallback, useEffect } from "react";
-import Layout from "../../components/Layout";
-import { getAllPosts, getSiteSettings } from "@/services/sanity.service";
+/**
+ * @fileoverview Category archive route displaying chronologically ordered articles within a category.
+ */
+import SEO, { SITE_CONFIG } from "@/components/SEO";
+import Layout from "@/components/Layout";
 import ArticlePreviewGrid from "@/components/Block/ArticlePreviewGrid";
-import BlockPageHeader from "../../components/Block/BlockPageHeader";
-import { sortArticlesChronologically } from "@/utils/articleRanking.utils";
+import BlockPageHeader from "@/components/Block/BlockPageHeader";
+import { getAllPosts } from "@shared/cms/article.repository";
+import { getSiteSettings } from "@shared/cms/site.repository";
+import { PAGINATION_LIMITS } from "@shared/constants/app.constants";
+import { usePaginatedArticles } from "@features/articles/hooks/usePaginatedArticles";
 
-const PageArticles = ({ data, slug, settings, preview }) => {
-  const [articles, setArticles] = useState(() => ({
-    ...(data || {}),
-    data: sortArticlesChronologically(data?.data || []),
-  }));
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    setArticles({
-      ...(data || {}),
-      data: sortArticlesChronologically(data?.data || []),
+export default function CategoryArchivePage({ data, slug, settings, preview }) {
+  const { articles, isPaginate, offset, loading, loadMore } =
+    usePaginatedArticles({
+      initialPosts: data?.data || [],
+      initialIsPaginate: Boolean(data?.isPaginate),
+      initialOffset: data?.offset ?? PAGINATION_LIMITS.ARCHIVE_PAGE,
+      pageSize: PAGINATION_LIMITS.ARCHIVE_PAGE,
+      categorySlug: slug,
     });
-  }, [data, slug]);
 
   const categoryTitle =
-    articles?.data?.[0]?.category?.title ||
-    articles?.data?.[0]?.categories?.[0]?.title ||
+    articles?.[0]?.category?.title ||
+    articles?.[0]?.categories?.[0]?.title ||
     slug ||
     "ক্যাটাগরি";
 
@@ -63,31 +63,6 @@ const PageArticles = ({ data, slug, settings, preview }) => {
     },
   ];
 
-  /**
-   * Load More Handler
-   */
-  const loadMoreHandler = useCallback(() => {
-    setLoading(true);
-    fetch(`/api/articles?offset=${articles.offset}&limit=12&category=${slug}`)
-      .then((data) => data.json())
-      .then((data) => {
-        setArticles((prev) => ({
-          ...prev,
-          data: sortArticlesChronologically([
-            ...(prev?.data || []),
-            ...(data?.data || []),
-          ]),
-          isPaginate: data.isPaginate,
-          offset: data.offset,
-        }));
-        setLoading(false);
-      })
-      .catch(() => {
-        console.error("Something wrong!");
-        setLoading(false);
-      });
-  }, [articles, slug]);
-
   return (
     <>
       <SEO
@@ -105,14 +80,14 @@ const PageArticles = ({ data, slug, settings, preview }) => {
         <section className="w-full py-10 md:py-14">
           <div className="container">
             <ArticlePreviewGrid
-              posts={articles?.data || []}
-              isPaginate={articles?.isPaginate}
-              initialOffset={articles?.offset || 12}
-              pageSize={12}
+              posts={articles}
+              isPaginate={isPaginate}
+              initialOffset={offset}
+              pageSize={PAGINATION_LIMITS.ARCHIVE_PAGE}
               activeCategorySlug={slug}
               showCategoryFilter={false}
               loading={loading}
-              onLoadMore={loadMoreHandler}
+              onLoadMore={loadMore}
               emptyMessage={`${categoryTitle} বিভাগে এখনো কোনো প্রবন্ধ প্রকাশিত হয়নি।`}
             />
           </div>
@@ -120,7 +95,7 @@ const PageArticles = ({ data, slug, settings, preview }) => {
       </Layout>
     </>
   );
-};
+}
 
 export async function getServerSideProps(ctx) {
   ctx.res.setHeader(
@@ -130,12 +105,15 @@ export async function getServerSideProps(ctx) {
 
   const preview = false;
   const { slug } = ctx.query;
-  const articles = await getAllPosts(false, 0, 12, slug);
+  const articles = await getAllPosts(
+    false,
+    0,
+    PAGINATION_LIMITS.ARCHIVE_PAGE,
+    slug
+  );
   const settings = await getSiteSettings(false);
 
   return {
     props: { data: articles, slug, settings, preview },
   };
 }
-
-export default PageArticles;

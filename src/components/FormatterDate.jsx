@@ -1,9 +1,19 @@
-import { isValid, parseISO, format } from 'date-fns'
+import { isValid, parseISO } from "date-fns";
+
+const DHAKA_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "Asia/Dhaka",
+});
 
 export default function FormatterDate({ dateString }) {
-  if (!dateString || !isValid(parseISO(dateString))) {
+  if (!dateString || typeof dateString !== "string") {
     return "No date";
   }
   const date = parseISO(dateString);
-  return <time dateTime={dateString}>{format(date, "LLLL d, yyyy")}</time>;
+  if (!isValid(date)) {
+    return "No date";
+  }
+  return <time dateTime={dateString}>{DHAKA_DATE_FORMATTER.format(date)}</time>;
 }

@@ -3,7 +3,7 @@ import {
   findNearestBangladeshDivision,
   isInsideBangladesh,
   matchBangladeshDivisionByName,
-} from "../../utils/prayerTimes.utils";
+} from "@features/prayer-times/constants/divisions.data";
 
 const PRIVATE_IP_PATTERNS = [
   /^127\./,

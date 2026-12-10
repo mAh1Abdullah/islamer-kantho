@@ -3,7 +3,8 @@ import Image from "next/image";
 import clsx from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import { imageBuilder } from "@/lib/sanity";
-import { DEFAULT_SIDEBAR_FEATURE_BANNER } from "@/services/sanity.service";
+import { DEFAULT_SIDEBAR_FEATURE_BANNER } from "@features/widgets/constants/widgetDefaults";
+import { sanitizeHref } from "@/utils/url.utils";
 
 export function SidebarFeatureBanner({ banner, className }) {
   const activeBanner = banner || DEFAULT_SIDEBAR_FEATURE_BANNER;
@@ -18,7 +19,10 @@ export function SidebarFeatureBanner({ banner, className }) {
     activeBanner?.description || DEFAULT_SIDEBAR_FEATURE_BANNER.description;
   const ctaText =
     activeBanner?.ctaText || DEFAULT_SIDEBAR_FEATURE_BANNER.ctaText;
-  const ctaUrl = activeBanner?.ctaUrl || DEFAULT_SIDEBAR_FEATURE_BANNER.ctaUrl;
+  const ctaUrl = sanitizeHref(
+    activeBanner?.ctaUrl || DEFAULT_SIDEBAR_FEATURE_BANNER.ctaUrl,
+    { fallback: "" }
+  );
 
   const imageUrl = activeBanner?.image
     ? imageBuilder(activeBanner.image)
@@ -28,7 +32,7 @@ export function SidebarFeatureBanner({ banner, className }) {
         .url()
     : "/img/banner.jpg";
 
-  const isExternal = /^https?:\/\//i.test(ctaUrl || "");
+  const isExternal = /^https?:\/\//i.test(ctaUrl);
 
   return (
     <section

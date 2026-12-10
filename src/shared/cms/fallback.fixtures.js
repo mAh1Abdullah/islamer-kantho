@@ -1,23 +1,18 @@
 /**
- * @fileoverview Sanity CMS Data Service Layer
- * Provides GROQ query functions for articles, categories, galleries, search, and site settings,
- * with automatic fallback to localized Bengali scholarly mock data when Sanity credentials are unconfigured.
+ * @fileoverview Deterministic Bengali scholarly fallback datasets used when
+ * Sanity CMS credentials are unconfigured or offline in local development.
  */
-import { hasSanityConfig, sanityFetch } from "@/lib/sanity";
-import { sortArticlesChronologically } from "@/utils/articleRanking.utils";
-
-// Initialization
-const MAX_POSTS = 24;
-const MIN_POSTS = 0;
 
 /**
- * Generates a Sanity Portable Text block array from plain paragraphs, an optional Quranic/Hadith verse, and a callout.
- * @param {string[]} paragraphs - Array of Bengali paragraph strings.
- * @param {{arabicText?: string, translation?: string, source?: string}} [verse] - Optional scriptural citation block.
- * @param {{type?: string, title?: string, content?: string}} [callout] - Optional editorial callout block.
- * @returns {Array<Object>} Portable Text blocks array.
+ * Builds a Portable Text block array from plain paragraphs, an optional scriptural citation, and an editorial callout.
+ *
+ * @param {string[]} paragraphs
+ * @param {{arabicText?: string, translation?: string, source?: string}} [verse]
+ * @param {{type?: string, title?: string, content?: string}} [callout]
+ * @returns {Array<Record<string, any>>}
  */
-const createPortableText = (paragraphs, verse, callout) => {
+export const createPortableText = (paragraphs, verse, callout) => {
+  /** @type {Array<Record<string, any>>} */
   const blocks = paragraphs.map((text, idx) => ({
     _key: `block-${idx}`,
     _type: "block",
@@ -56,10 +51,10 @@ const createPortableText = (paragraphs, verse, callout) => {
   return blocks;
 };
 
-const MOCK_POSTS = [
+/** @type {import("@shared/types/domain.types.js").ArticleDetail[]} */
+export const MOCK_POSTS = [
   {
     _id: "post-1",
-    name: "কুরআন ও সুন্নাহর আলোকে তাকওয়ার গুরুত্ব",
     title: "কুরআন ও সুন্নাহর আলোকে মানবজীবনে তাকওয়া ও আত্মশুদ্ধির গুরুত্ব",
     publishedAt: "2025-02-20T08:00:00Z",
     featured: true,
@@ -87,10 +82,8 @@ const MOCK_POSTS = [
     slug: "importance-of-taqwa-in-quran-and-sunnah",
     coverImage: "/img/banner.jpg",
     author: {
-      _id: "author-1",
       name: "মাওলানা আবদুল হালিম",
       picture: "/img/branding/favicon.png",
-      designation: "প্রধান মুফাসসির ও গবেষক",
     },
     referenceLinks: [
       { title: "সূরা আল-হুজুরাত: আয়াত ১৩ (তাফসীরে ইবনে কাসীর)", url: "" },
@@ -118,7 +111,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-2",
-    name: "হাদীস শরীফ সংরক্ষণের ইতিহাস",
     title: "হাদীস শরীফ সংকলন ও সংরক্ষণে সাহাবায়ে কেরাম ও মুহাদ্দিসগণের অবদান",
     publishedAt: "2025-02-18T10:30:00Z",
     featured: true,
@@ -146,10 +138,8 @@ const MOCK_POSTS = [
     slug: "history-of-hadith-preservation",
     coverImage: "/img/img1.jpg",
     author: {
-      _id: "author-2",
       name: "মুহাদ্দিস আবু তাহের মুহাম্মদ",
       picture: "/img/branding/favicon.png",
-      designation: "হাদীস গবেষক",
     },
     referenceLinks: [
       { title: "মুকাদ্দিমা ইবনুস সালাহ", url: "" },
@@ -170,7 +160,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-3",
-    name: "সীরাতে রাসূল (ﷺ) ও আদর্শ সমাজ গঠন",
     title: "সীরাতে রাসূল (ﷺ)-এর আলোকে সম্প্রীতি ও ন্যায়ভিত্তিক সমাজ বিনির্মাণ",
     publishedAt: "2025-02-16T09:15:00Z",
     featured: true,
@@ -198,10 +187,8 @@ const MOCK_POSTS = [
     slug: "sirat-un-nabi-ideal-society",
     coverImage: "/img/img2.jpg",
     author: {
-      _id: "author-3",
       name: "ড. মুহাম্মদ সাইফুল্লাহ",
       picture: "/img/branding/favicon.png",
-      designation: "ইসলামের ইতিহাস ও সীরাত গবেষক",
     },
     referenceLinks: [
       { title: "সীরাতে ইবনে হিশাম", url: "" },
@@ -214,15 +201,13 @@ const MOCK_POSTS = [
       ],
       {
         arabicText: "لَّقَدْ كَانَ لَكُمْ فِي رَسُولِ اللَّهِ أُسْوَةٌ حَسَنَةٌ",
-        translation:
-          "নিশ্চয়ই তোমাদের জন্য আল্লাহর রাসূলের মধ্যে রয়েছে উত্তম আদর্শ।",
+        translation: "নিশ্চয়ই তোমাদের জন্য আল্লাহর রাসূলের মধ্যে রয়েছে উত্তম আদর্শ।",
         source: "সূরা আল-আহযাব: আয়াত ২১",
       }
     ),
   },
   {
     _id: "post-4",
-    name: "আহলে সুন্নাত ওয়াল জামাআতের আক্বীদাহ",
     title: "আহলে সুন্নাত ওয়াল জামাআতের মূলনীতি ও বিশুদ্ধ ইসলামী আক্বীদাহর পরিচয়",
     publishedAt: "2025-02-14T14:00:00Z",
     featured: true,
@@ -254,10 +239,8 @@ const MOCK_POSTS = [
     slug: "ahle-sunnat-wal-jamaat-aqidah",
     coverImage: "/img/banner.jpg",
     author: {
-      _id: "author-1",
       name: "মাওলানা আবদুল হালিম",
       picture: "/img/branding/favicon.png",
-      designation: "প্রধান মুফাসসির ও গবেষক",
     },
     referenceLinks: [
       { title: "আল-আকীদাতুত তাহাবিয়্যাহ - ইমাম আবু জাফর তাহাবী (রহ.)", url: "" },
@@ -269,7 +252,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-5",
-    name: "খুশু ও খুজুর সাথে সালাত আদায়ের পদ্ধতি",
     title: "সালাতে একাগ্রতা ও খুশু-খুজু অর্জনের কার্যকর উপায়সমূহ",
     publishedAt: "2025-02-12T07:45:00Z",
     featured: true,
@@ -301,10 +283,8 @@ const MOCK_POSTS = [
     slug: "khushu-in-salat-guide",
     coverImage: "/img/img1.jpg",
     author: {
-      _id: "author-4",
       name: "মুফতি রফিকুল ইসলাম",
       picture: "/img/branding/favicon.png",
-      designation: "ফিকহ ও ফতোয়া বিভাগ",
     },
     referenceLinks: [],
     body: createPortableText([
@@ -314,7 +294,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-6",
-    name: "ইসলামে পারিবারিক জীবনের আদর্শ",
     title: "সুখী ও আদর্শ পরিবার গঠনে ইসলামের কালজয়ী দিকনির্দেশনা",
     publishedAt: "2025-02-10T11:20:00Z",
     featured: true,
@@ -346,10 +325,8 @@ const MOCK_POSTS = [
     slug: "islamic-family-life-guidelines",
     coverImage: "/img/img2.jpg",
     author: {
-      _id: "author-2",
       name: "মুহাদ্দিস আবু তাহের মুহাম্মদ",
       picture: "/img/branding/favicon.png",
-      designation: "হাদীস গবেষক",
     },
     referenceLinks: [],
     body: createPortableText([
@@ -358,7 +335,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-7",
-    name: "তাসাওউফ ও আত্মশুদ্ধির পরিচয়",
     title: "ইসলামে তাসাওউফ ও আউলিয়ায়ে কেরামের জীবনাদর্শ: একটি তাত্ত্বিক বিশ্লেষণ",
     publishedAt: "2025-02-08T16:00:00Z",
     featured: true,
@@ -390,10 +366,8 @@ const MOCK_POSTS = [
     slug: "tasawwuf-and-spiritual-purification",
     coverImage: "/img/banner.jpg",
     author: {
-      _id: "author-1",
       name: "মাওলানা আবদুল হালিম",
       picture: "/img/branding/favicon.png",
-      designation: "প্রধান মুফাসসির ও গবেষক",
     },
     referenceLinks: [],
     body: createPortableText([
@@ -402,7 +376,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-8",
-    name: "ইসলামি অর্থনীতি ও যাকাত ব্যবস্থা",
     title: "দারিদ্র্য বিমোচন ও অর্থনৈতিক সাম্য প্রতিষ্ঠায় যাকাত ও ইসলামি অর্থনীতির ভূমিকা",
     publishedAt: "2025-02-05T12:00:00Z",
     featured: false,
@@ -434,10 +407,8 @@ const MOCK_POSTS = [
     slug: "islamic-economics-and-zakat-system",
     coverImage: "/img/img1.jpg",
     author: {
-      _id: "author-4",
       name: "মুফতি রফিকুল ইসলাম",
       picture: "/img/branding/favicon.png",
-      designation: "ফিকহ ও ফতোয়া বিভাগ",
     },
     referenceLinks: [],
     body: createPortableText([
@@ -446,7 +417,6 @@ const MOCK_POSTS = [
   },
   {
     _id: "post-9",
-    name: "শিক্ষার্থীদের সময় ব্যবস্থাপনা ও ইলম চর্চা",
     title: "জ্ঞান অন্বেষণে শিক্ষার্থীদের আদব, সময় ব্যবস্থাপনা ও সাফল্যের মূলমন্ত্র",
     publishedAt: "2025-02-02T09:00:00Z",
     featured: false,
@@ -478,10 +448,8 @@ const MOCK_POSTS = [
     slug: "student-time-management-and-ilm",
     coverImage: "/img/img2.jpg",
     author: {
-      _id: "author-3",
       name: "ড. মুহাম্মদ সাইফুল্লাহ",
       picture: "/img/branding/favicon.png",
-      designation: "ইসলামের ইতিহাস ও সীরাত গবেষক",
     },
     referenceLinks: [],
     body: createPortableText([
@@ -490,7 +458,16 @@ const MOCK_POSTS = [
   },
 ];
 
-const MOCK_GALLERIES = [
+export const MOCK_CATEGORIES = [
+  { _id: "cat-1", title: "তাফসীর", slug: "tafsir" },
+  { _id: "cat-2", title: "হাদীস", slug: "hadith" },
+  { _id: "cat-3", title: "সীরাত", slug: "sirath" },
+  { _id: "cat-4", title: "আকাঈদ", slug: "aqaidh" },
+  { _id: "cat-5", title: "সালাত", slug: "salath" },
+];
+
+/** @type {import("@shared/types/domain.types.js").GalleryItem[]} */
+export const MOCK_GALLERIES = [
   {
     _id: "gallery-1",
     title: "ইসলামের কন্ঠ প্রচ্ছদ চিত্র",
@@ -520,463 +497,7 @@ const MOCK_GALLERIES = [
   },
 ];
 
-const getUniquePosts = (posts) => {
-  if (!Array.isArray(posts)) return [];
-  const slugs = new Set();
-  return posts.filter((post) => {
-    if (!post?.slug || slugs.has(post.slug)) {
-      return false;
-    } else {
-      slugs.add(post.slug);
-      return true;
-    }
-  });
-};
-
-/**
- * Lean GROQ projection for post cards, lists, sliders, and category archives.
- * Projects only fields rendered by card components (eliminates body, references, seo, and unused metadata).
- */
-const postCardFields = `
-  _id,
-  title,
-  publishedAt,
-  featured,
-  recommended,
-  views,
-  likes,
-  'commentCount': count(*[_type == "comment" && post._ref == ^._id && approved == true]),
-  'referenceCount': count(references),
-  'category': categories[0]-> {
-    title,
-    'slug': slug.current
-  },
-  'date': {
-    'createdAt': _createdAt,
-    'updatedAt': _updatedAt
-  },
-  excerpt,
-  'slug': slug.current,
-  'coverImage': mainImage,
-  'author': author->{name, 'picture': image.asset->url}
-`;
-
-/**
- * Full GROQ projection for single article detail views (/article/[slug]).
- */
-const postDetailFields = `
-  _id,
-  title,
-  publishedAt,
-  'category': categories[]-> {
-    title,
-    'slug': slug.current
-  },
-  'date': {
-    'createdAt': _createdAt, 
-    'updatedAt': _updatedAt
-  },
-  excerpt,
-  'slug': slug.current,
-  'coverImage': mainImage,
-  'author': author->{name, 'picture': image.asset->url, designation},
-  references,
-  'seo': seo {
-    metaTitle,
-    metaDescription,
-    keywords,
-    'ogImageUrl': ogImage.asset->url,
-    noIndex
-  },
-`;
-
-// Recommended Posts.
-export async function getRecommendedPost(preview, range) {
-  const sliceStart = range ? range[0] : 0;
-  const sliceEnd = range ? range[1] : MOCK_POSTS.length;
-
-  if (!hasSanityConfig) {
-    return getUniquePosts(
-      MOCK_POSTS.filter((p) => p.recommended).slice(sliceStart, sliceEnd)
-    );
-  }
-
-  try {
-    const dataRange = (n) => (n ? `[${n[0]}...${n[1]}]` : `[]`);
-    const query = `*[_type == "post" && recommended] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc) {
-      ${postCardFields}
-    } ${dataRange(range)}`;
-
-    const recommendedPosts = await sanityFetch({
-      query,
-      tags: ["post", "recommended"],
-      preview,
-    });
-    return getUniquePosts(recommendedPosts);
-  } catch {
-    return getUniquePosts(
-      MOCK_POSTS.filter((p) => p.recommended).slice(sliceStart, sliceEnd)
-    );
-  }
-}
-
-// Featured Posts.
-export async function getFeaturedPost(preview, range) {
-  const sliceStart = range ? range[0] : 0;
-  const sliceEnd = range ? range[1] : MOCK_POSTS.length;
-
-  if (!hasSanityConfig) {
-    return getUniquePosts(
-      MOCK_POSTS.filter((p) => p.featured).slice(sliceStart, sliceEnd)
-    );
-  }
-
-  try {
-    const dataRange = (n) => (n ? `[${n[0]}...${n[1]}]` : `[]`);
-    const query = `*[_type == "post" && featured] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc) {
-      ${postCardFields}
-    } ${dataRange(range)}`;
-
-    const featuredPost = await sanityFetch({
-      query,
-      tags: ["post", "featured"],
-      preview,
-    });
-    return getUniquePosts(featuredPost);
-  } catch {
-    return getUniquePosts(
-      MOCK_POSTS.filter((p) => p.featured).slice(sliceStart, sliceEnd)
-    );
-  }
-}
-
-// Category List.
-export async function getCategoryList(preview) {
-  if (!hasSanityConfig) {
-    return [
-      { _id: "cat-1", title: "তাফসীর", slug: "tafsir" },
-      { _id: "cat-2", title: "হাদীস", slug: "hadith" },
-      { _id: "cat-3", title: "সীরাত", slug: "sirath" },
-      { _id: "cat-4", title: "আকাঈদ", slug: "aqaidh" },
-      { _id: "cat-5", title: "সালাত", slug: "salath" },
-    ];
-  }
-
-  try {
-    const query = `*[_type == "category"] | order(publishedAt desc) {
-      _id,
-      title,
-      'slug': slug.current
-    }`;
-    const categories = await sanityFetch({
-      query,
-      tags: ["category"],
-      preview,
-    });
-    return getUniquePosts(categories);
-  } catch {
-    return [];
-  }
-}
-
-export async function getPreviewPostBySlug(slug) {
-  if (!hasSanityConfig) {
-    return MOCK_POSTS.find((p) => p.slug === slug) || MOCK_POSTS[0];
-  }
-  try {
-    const data = await sanityFetch({
-      query: `*[_type == "post" && slug.current == $slug] | order(publishedAt desc){
-        ${postDetailFields}
-        body
-      }`,
-      params: { slug },
-      tags: ["post", `post:${slug}`],
-      preview: true,
-    });
-    return data?.[0] || null;
-  } catch {
-    return MOCK_POSTS.find((p) => p.slug === slug) || null;
-  }
-}
-
-export async function getAllPostsWithSlug() {
-  if (!hasSanityConfig) {
-    return MOCK_POSTS.map((post) => ({ slug: post.slug }));
-  }
-  try {
-    const data = await sanityFetch({
-      query: `*[_type == "post" && defined(slug.current)]{ 'slug': slug.current }`,
-      tags: ["post"],
-    });
-    return data || [];
-  } catch {
-    return MOCK_POSTS.map((post) => ({ slug: post.slug }));
-  }
-}
-
-/**
- * Get paginated posts with optional category filter using lean card projections.
- *
- * @param {boolean} preview
- * @param {number} offset
- * @param {number} limit
- * @param {string} category
- * @returns {Promise<{data: Array, isPaginate: boolean, offset: number, length: number}>}
- */
-export async function getAllPosts(preview = false, offset, limit, category) {
-  let offsetValue = parseInt(offset, 10);
-  let limitValue = parseInt(limit, 10);
-
-  if (!offsetValue || offsetValue < MIN_POSTS) offsetValue = MIN_POSTS;
-  if (!limitValue || limitValue <= MIN_POSTS || limitValue > MAX_POSTS)
-    limitValue = MAX_POSTS;
-
-  const getFallbackResult = () => {
-    const filtered = category
-      ? MOCK_POSTS.filter(
-          (p) =>
-            p.category?.slug === category ||
-            p.categories?.some((c) => c.slug === category)
-        )
-      : MOCK_POSTS;
-    const sorted = sortArticlesChronologically(filtered);
-    const sliced = sorted.slice(offsetValue, offsetValue + limitValue + 1);
-    const isPaginate = sliced.length > limitValue;
-    const pageItems = sliced.slice(0, limitValue);
-    return {
-      data: getUniquePosts(pageItems),
-      isPaginate,
-      offset: offsetValue + limitValue,
-      length: pageItems.length,
-    };
-  };
-
-  if (!hasSanityConfig) {
-    return getFallbackResult();
-  }
-
-  try {
-    const categoryClause = category
-      ? `&& $category in (categories[]->slug.current)`
-      : "";
-    const range = `[${offsetValue}...${offsetValue + limitValue + 1}]`;
-    const query = `*[_type == "post" ${categoryClause}] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc) {
-      ${postCardFields}
-    } ${range}`;
-
-    const tags = category
-      ? ["post", "category", `category:${category}`]
-      : ["post"];
-
-    const results =
-      (await sanityFetch({
-        query,
-        params: category ? { category } : {},
-        tags,
-        preview,
-      })) || [];
-
-    const totalPosts = results.length;
-    results.splice(limitValue);
-    const isPaginate = totalPosts > limitValue;
-
-    return {
-      data: sortArticlesChronologically(getUniquePosts(results)),
-      isPaginate,
-      offset: offsetValue + limitValue,
-      length: results.length,
-    };
-  } catch {
-    return getFallbackResult();
-  }
-}
-
-export async function getAllPostsByCategory(preview, category, range) {
-  const sliceStart = range ? range[0] : 0;
-  const sliceEnd = range ? range[1] : MOCK_POSTS.length;
-
-  const getFallback = () => {
-    const filtered = MOCK_POSTS.filter(
-      (p) =>
-        p.category?.slug === category ||
-        p.categories?.some((c) => c.slug === category)
-    );
-    const list = sortArticlesChronologically(
-      filtered.length > 0 ? filtered : MOCK_POSTS
-    );
-    return {
-      length: list.length,
-      data: getUniquePosts(list.slice(sliceStart, sliceEnd)),
-    };
-  };
-
-  if (!hasSanityConfig) {
-    return getFallback();
-  }
-
-  try {
-    const dataRange = (n) => (n ? `[${n[0]}...${n[1]}]` : `[]`);
-    const filter = `_type == "post" && $category in (categories[]->slug.current)`;
-    const query = `{
-      "data": *[${filter}] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc){
-        ${postCardFields}
-      } ${dataRange(range)},
-      "length": count(*[${filter}])
-    }`;
-
-    const results = await sanityFetch({
-      query,
-      params: { category },
-      tags: ["post", "category", `category:${category}`],
-      preview,
-    });
-    return {
-      length: results?.length || 0,
-      data: sortArticlesChronologically(getUniquePosts(results?.data || [])),
-    };
-  } catch {
-    return getFallback();
-  }
-}
-
-export async function getPostAndMorePosts(slug, preview) {
-  const getFallback = () => {
-    const post = MOCK_POSTS.find((p) => p.slug === slug) || MOCK_POSTS[0];
-    const morePosts = MOCK_POSTS.filter((p) => p.slug !== post.slug).slice(0, 4);
-    return { post, morePosts: getUniquePosts(morePosts) };
-  };
-
-  if (!hasSanityConfig) {
-    return getFallback();
-  }
-
-  try {
-    const [post, morePosts] = await Promise.all([
-      sanityFetch({
-        query: `*[_type == "post" && slug.current == $slug] | order(_updatedAt desc) {
-          ${postDetailFields}
-          body,
-          'comments': *[
-            _type == "comment" && 
-            post._ref == ^._id && 
-            approved == true
-          ] {
-            _id, 
-            name, 
-            email, 
-            comment, 
-            _createdAt
-          }
-        }`,
-        params: { slug },
-        tags: ["post", `post:${slug}`],
-        preview,
-      }).then((res) => res?.[0]),
-      sanityFetch({
-        query: `*[_type == "post" && slug.current != $slug] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc){
-          ${postCardFields}
-        }[0...4]`,
-        params: { slug },
-        tags: ["post"],
-        preview,
-      }),
-    ]);
-    return { post: post || null, morePosts: getUniquePosts(morePosts || []) };
-  } catch {
-    return getFallback();
-  }
-}
-
-export async function getAllGalleries(preview = false) {
-  if (!hasSanityConfig) {
-    return MOCK_GALLERIES;
-  }
-  try {
-    const query = `*[_type == "gallery"] | order(_createdAt desc) {
-      _id,
-      title,
-      'slug': slug.current,
-      mediaType,
-      caption,
-      videoUrl,
-      'image': image.asset->url
-    }`;
-    return (
-      (await sanityFetch({
-        query,
-        tags: ["gallery"],
-        preview,
-      })) || MOCK_GALLERIES
-    );
-  } catch {
-    return MOCK_GALLERIES;
-  }
-}
-
-export async function getGalleryBySlug(slug, preview = false) {
-  if (!hasSanityConfig) {
-    return MOCK_GALLERIES.find((g) => g.slug === slug) || MOCK_GALLERIES[0];
-  }
-  try {
-    const query = `*[_type == "gallery" && slug.current == $slug][0] {
-      _id,
-      title,
-      'slug': slug.current,
-      mediaType,
-      caption,
-      videoUrl,
-      'image': image.asset->url
-    }`;
-    return await sanityFetch({
-      query,
-      params: { slug },
-      tags: ["gallery", `gallery:${slug}`],
-      preview,
-    });
-  } catch {
-    return MOCK_GALLERIES.find((g) => g.slug === slug) || MOCK_GALLERIES[0];
-  }
-}
-
-export async function searchPosts(searchQuery, preview = false) {
-  if (!searchQuery) return [];
-
-  const getFallback = () => {
-    const q = searchQuery.toLowerCase();
-    return getUniquePosts(
-      MOCK_POSTS.filter(
-        (p) =>
-          p.title?.toLowerCase().includes(q) ||
-          p.excerpt?.toLowerCase().includes(q) ||
-          p.category?.title?.toLowerCase().includes(q)
-      )
-    );
-  };
-
-  if (!hasSanityConfig) {
-    return getFallback();
-  }
-
-  try {
-    const query = `*[_type == "post" && (title match $searchQuery || excerpt match $searchQuery)] | order(coalesce(publishedAt, _createdAt) desc, _createdAt desc) {
-      ${postCardFields}
-    }[0...20]`;
-
-    const results = await sanityFetch({
-      query,
-      params: {
-        searchQuery: `*${searchQuery}*`,
-      },
-      tags: ["post"],
-      preview,
-    });
-    return getUniquePosts(results || []);
-  } catch {
-    return getFallback();
-  }
-}
-
-const MOCK_PAGES = [
+export const MOCK_PAGES = [
   {
     _id: "page-amader-porichithi",
     title: "আমাদের পরিচিতি",
@@ -1011,259 +532,3 @@ const MOCK_PAGES = [
     ]),
   },
 ];
-
-export async function getPageBySlug(slug, preview = false) {
-  const fallbackPage = MOCK_PAGES.find((p) => p.slug === slug) || null;
-  if (!hasSanityConfig) return fallbackPage;
-  try {
-    const query = `*[_type == "page" && slug.current == $slug][0] {
-      _id,
-      title,
-      'slug': slug.current,
-      body,
-      'seo': seo {
-        metaTitle,
-        metaDescription,
-        keywords,
-        'ogImageUrl': ogImage.asset->url,
-        noIndex
-      }
-    }`;
-    return (
-      (await sanityFetch({
-        query,
-        params: { slug },
-        tags: ["page", `page:${slug}`],
-        preview,
-      })) || fallbackPage
-    );
-  } catch {
-    return fallbackPage;
-  }
-}
-
-export async function getAllPagesWithSlug(preview = false) {
-  if (!hasSanityConfig) {
-    return MOCK_PAGES.map((p) => ({ slug: p.slug }));
-  }
-  try {
-    const query = `*[_type == "page" && defined(slug.current)] { 'slug': slug.current }`;
-    return (
-      (await sanityFetch({
-        query,
-        tags: ["page"],
-        preview,
-      })) || MOCK_PAGES.map((p) => ({ slug: p.slug }))
-    );
-  } catch {
-    return MOCK_PAGES.map((p) => ({ slug: p.slug }));
-  }
-}
-
-export const DEFAULT_SIDEBAR_FEATURE_BANNER = {
-  enabled: true,
-  kicker: "বিশেষ প্রকাশনা",
-  title: "কুরআন ও সুন্নাহর আলোকে বিশুদ্ধ দ্বীনি জ্ঞানচর্চা",
-  description:
-    "তাফসীর, হাদীস, সীরাত ও ফিকহ বিষয়ক প্রামাণ্য প্রবন্ধ ও আর্কাইভ একসাথে পড়ুন।",
-  ctaText: "আর্কাইভ দেখুন",
-  ctaUrl: "/archive",
-  image: "/img/banner.jpg",
-};
-
-export const DEFAULT_PINNED_LINKS = [
-  {
-    id: "quran-com",
-    name: "কুরআন.কম",
-    nameEn: "Quran.com",
-    url: "https://quran.com",
-    domain: "quran.com",
-    category: "quran-hadith",
-    categoryLabel: "কুরআন ও তিলাওয়াত",
-    description:
-      "আন্তর্জাতিক অনলাইন কুরআন অধ্যয়ন, বাংলা অনুবাদ ও বিশ্বখ্যাত ক্বারিদের তিলাওয়াত।",
-  },
-  {
-    id: "sunnah-com",
-    name: "সুন্নাহ.কম",
-    nameEn: "Sunnah.com",
-    url: "https://sunnah.com",
-    domain: "sunnah.com",
-    category: "quran-hadith",
-    categoryLabel: "সহিহ হাদিস ভাণ্ডার",
-    description:
-      "বুখারি, মুসলিমসহ সিহাহ সিত্তাহ হাদিসগ্রন্থের প্রামাণিক আন্তর্জাতিক এনসাইক্লোপিডিয়া।",
-  },
-  {
-    id: "hadith-bd",
-    name: "হাদিস বিডি",
-    nameEn: "HadithBD.com",
-    url: "https://www.hadithbd.com",
-    domain: "hadithbd.com",
-    category: "quran-hadith",
-    categoryLabel: "বাংলা হাদিস ও তাফসির",
-    description:
-      "বাংলা ভাষায় সিহাহ সিত্তাহ ও তাফসির ইবনে কাসীরের বৃহত্তম বাংলা ডাটাবেজ।",
-  },
-  {
-    id: "yaqeen-institute",
-    name: "ইয়াক্বীন ইনস্টিটিউট",
-    nameEn: "Yaqeen Institute",
-    url: "https://yaqeeninstitute.org",
-    domain: "yaqeeninstitute.org",
-    category: "research",
-    categoryLabel: "সমকালীন গবেষণা",
-    description:
-      "আধুনিক যুগে ইসলামী চিন্তা, বিশ্বাস ও বুদ্ধিবৃত্তিক সংশয় নিরসনের শীর্ষ গবেষণা প্রতিষ্ঠান।",
-  },
-  {
-    id: "islam-qa",
-    name: "ইসলাম কিউএ",
-    nameEn: "IslamQA.info",
-    url: "https://islamqa.info/bn",
-    domain: "islamqa.info",
-    category: "research",
-    categoryLabel: "ফতোয়া ও মাসায়েল",
-    description:
-      "কুরআন ও সুন্নাহর আলোকে প্রামাণিক ফতোয়া ও ইসলামিক জীবনবিধানের বিশ্বকোষ।",
-  },
-  {
-    id: "shamela",
-    name: "আল-মাকতাবা আশ-শামেলা",
-    nameEn: "Shamela.ws",
-    url: "https://shamela.ws",
-    domain: "shamela.ws",
-    category: "library",
-    categoryLabel: "আরবি ডিজিটাল লাইব্রেরি",
-    description:
-      "হাজারো প্রাচীন ও আধুনিক আরবি কিতাবের সর্ববৃহৎ আন্তর্জাতিক ইসলামিক ই-লাইব্রেরি।",
-  },
-  {
-    id: "islamic-foundation",
-    name: "ইসলামিক ফাউন্ডেশন",
-    nameEn: "Islamic Foundation BD",
-    url: "http://www.islamicfoundation.gov.bd",
-    domain: "islamicfoundation.gov.bd",
-    category: "organization",
-    categoryLabel: "জাতীয় প্রতিষ্ঠান",
-    description:
-      "বাংলাদেশ ইসলামিক ফাউন্ডেশনের অফিসিয়াল পোর্টাল, প্রকাশনা ও সেবাসমূহ।",
-  },
-  {
-    id: "al-azhar",
-    name: "আল-আজহার পোর্টাল",
-    nameEn: "Al-Azhar Egypt",
-    url: "https://www.azhar.eg",
-    domain: "azhar.eg",
-    category: "organization",
-    categoryLabel: "ঐতিহাসিক বিশ্ববিদ্যালয়",
-    description:
-      "বিশ্ববিখ্যাত আল-আজহার আল-শরীফের আন্তর্জাতিক শিক্ষা ও ফতোয়া পোর্টাল।",
-  },
-  {
-    id: "bayyinah",
-    name: "বাইয়্যিনাহ টিভি",
-    nameEn: "Bayyinah.tv",
-    url: "https://bayyinah.tv",
-    domain: "bayyinah.tv",
-    category: "library",
-    categoryLabel: "কুরআনিক ভাষা ও তাদাব্বুর",
-    description:
-      "কুরআনিক আরবি ভাষা শিক্ষা ও গভীর বিশ্লেষণমূলক তাফসির ভিডিও লেকচার।",
-  },
-  {
-    id: "islamonline",
-    name: "ইসলাম অনলাইন",
-    nameEn: "IslamOnline.net",
-    url: "https://islamonline.net",
-    domain: "islamonline.net",
-    category: "research",
-    categoryLabel: "ইসলামী সংবাদ ও চিন্তা",
-    description:
-      "মুসলিম বিশ্বের চিন্তা, সংস্কৃতি, সমকালীন জিজ্ঞাসা ও পরিবারের সার্বিক দিকনির্দেশনা।",
-  },
-  {
-    id: "quran-mazid",
-    name: "কুরআন মাজীদ বিডি",
-    nameEn: "Quran Mazid",
-    url: "https://quranmazid.com",
-    domain: "quranmazid.com",
-    category: "quran-hadith",
-    categoryLabel: "বাংলা কুরআন অ্যাপ",
-    description:
-      "বাংলায় শব্দে শব্দে কুরআন, একাধিক তাফসির ও বিষয়ভিত্তিক আয়াত ভাণ্ডার।",
-  },
-  {
-    id: "dorar",
-    name: "আদ-দুরার আস-সানিয়্যাহ",
-    nameEn: "Dorar.net",
-    url: "https://dorar.net",
-    domain: "dorar.net",
-    category: "research",
-    categoryLabel: "হাদিস তাহকিক ও ফিকহ",
-    description:
-      "হাদিসের বিশুদ্ধতা যাচাই (তাহকিক) এবং তুলনামূলক ফিকহের আধুনিক বৈজ্ঞানিক এনসাইক্লোপিডিয়া।",
-  },
-];
-
-export async function getSiteSettings(preview = false) {
-  const fallbackSettings = {
-    sidebarFeatureBanner: DEFAULT_SIDEBAR_FEATURE_BANNER,
-    pinnedLinks: DEFAULT_PINNED_LINKS,
-  };
-
-  if (!hasSanityConfig) return fallbackSettings;
-  try {
-    const query = `*[_type == "siteSettings"][0] {
-      primaryMenu[] {
-        title,
-        url
-      },
-      sidebarMenu[] {
-        title,
-        color,
-        items[] {
-          title,
-          url
-        }
-      },
-      sidebarFeatureBanner {
-        enabled,
-        kicker,
-        title,
-        description,
-        ctaText,
-        ctaUrl,
-        image
-      },
-      pinnedLinks[] {
-        _key,
-        name,
-        nameEn,
-        url,
-        domain,
-        category,
-        categoryLabel,
-        description,
-        logo
-      }
-    }`;
-    const result = await sanityFetch({
-      query,
-      tags: ["siteSettings"],
-      preview,
-    });
-    if (!result) return fallbackSettings;
-    return {
-      ...result,
-      sidebarFeatureBanner:
-        result.sidebarFeatureBanner || DEFAULT_SIDEBAR_FEATURE_BANNER,
-      pinnedLinks:
-        Array.isArray(result.pinnedLinks) && result.pinnedLinks.length > 0
-          ? result.pinnedLinks
-          : DEFAULT_PINNED_LINKS,
-    };
-  } catch {
-    return fallbackSettings;
-  }
-}

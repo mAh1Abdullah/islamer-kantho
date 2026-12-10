@@ -359,3 +359,52 @@ export function buildArticleReadingData(post) {
     audioChunks: ttsSegments.map((s) => s.text).filter(Boolean),
   };
 }
+
+/**
+ * Calculates realistic reading time (in minutes, >= 1) by counting actual
+ * words across an article's title, excerpt, and Portable Text blocks/verses/callouts.
+ *
+ * @param {Object} post
+ * @param {number} [wordsPerMinute=180]
+ * @returns {number}
+ */
+export function calculateArticleReadingTimeMinutes(post, wordsPerMinute = 180) {
+  if (!post) return 1;
+
+  const textParts = [];
+  if (typeof post.title === "string") textParts.push(post.title);
+  if (typeof post.excerpt === "string") textParts.push(post.excerpt);
+
+  const bodyBlocks = Array.isArray(post.body) ? post.body : [];
+  for (const block of bodyBlocks) {
+    if (!block) continue;
+    if (block._type === "block") {
+      const txt = extractBlockText(block);
+      if (txt) textParts.push(txt);
+    } else if (block._type === "quranVerse") {
+      if (block.arabicText) textParts.push(block.arabicText);
+      if (block.translation || block.banglaTranslation) {
+        textParts.push(block.translation || block.banglaTranslation);
+      }
+    } else if (block._type === "hadith") {
+      if (block.arabicText) textParts.push(block.arabicText);
+      if (block.banglaText || block.translation) {
+        textParts.push(block.banglaText || block.translation);
+      }
+    } else if (block._type === "callout") {
+      if (block.title) textParts.push(block.title);
+      if (block.content || block.text) textParts.push(block.content || block.text);
+    } else if (block._type === "pullQuote") {
+      if (block.quote) textParts.push(block.quote);
+    }
+  }
+
+  const totalWords = textParts
+    .join(" ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  if (totalWords === 0) return 1;
+  return Math.max(1, Math.ceil(totalWords / wordsPerMinute));
+}

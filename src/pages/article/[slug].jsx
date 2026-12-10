@@ -11,10 +11,23 @@ import ArticleTableOfContents from "../../components/Article/ArticleTableOfConte
 import TableOfContents from "../../components/Article/TableOfContents";
 import AudioReader from "../../components/Article/AudioReader";
 import Layout from "../../components/Layout";
-import { getAllPostsWithSlug, getPostAndMorePosts, getSiteSettings } from "@/services/sanity.service";
+import {
+  getAllPostsWithSlug,
+  getPostAndMorePosts,
+} from "@shared/cms/article.repository";
+import { getSiteSettings } from "@shared/cms/site.repository";
 import { imageBuilder } from "@/lib/sanity";
 import SocialShare from "../../components/Article/SocialShare";
-import { buildArticleReadingData, extractToc } from "../../utils/articleContent.utils";
+import {
+  buildArticleReadingData,
+  calculateArticleReadingTimeMinutes,
+  extractToc,
+} from "../../utils/articleContent.utils";
+import { getArticlePublishDateString } from "../../utils/articleRanking.utils";
+import { sanitizeHref } from "../../utils/url.utils";
+import { readStorageItem, writeStorageItem } from "@shared/browser/storage.utils";
+import { STORAGE_KEYS } from "@shared/constants/app.constants";
+import { buildArticleJsonLd } from "@features/articles/utils/articleSeo.utils";
 
 const ArticleReadingToolbar = dynamic(
   () => import("../../components/Article/ArticleReadingToolbar")
@@ -23,8 +36,6 @@ const BlockPostCarSlider = dynamic(
   () => import("@/components/Block/BlockPostCarSlider")
 );
 
-const FONT_SCALE_STORAGE_KEY = "ik_reader_font_scale";
-
 export default function Post({ className, post, morePosts, settings, preview, ...rest }) {
   const router = useRouter();
   const [isReadingMode, setIsReadingMode] = useState(false);
@@ -32,16 +43,10 @@ export default function Post({ className, post, morePosts, settings, preview, ..
   const [activeBlockKey, setActiveBlockKey] = useState(null);
   const [requestedPlayRequest, setRequestedPlayRequest] = useState(null);
 
-  // Restore user's preferred reading font size from localStorage
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      const savedScale = window.localStorage.getItem(FONT_SCALE_STORAGE_KEY);
-      if (savedScale && ["sm", "base", "lg", "xl"].includes(savedScale)) {
-        setFontScale(savedScale);
-      }
-    } catch {
-      // Ignore storage errors
+    const savedScale = readStorageItem(STORAGE_KEYS.READER_FONT_SCALE, null);
+    if (savedScale && ["sm", "base", "lg", "xl"].includes(savedScale)) {
+      setFontScale(savedScale);
     }
   }, []);
 
@@ -61,13 +66,7 @@ export default function Post({ className, post, morePosts, settings, preview, ..
 
   const handleChangeFontScale = useCallback((nextScale) => {
     setFontScale(nextScale);
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(FONT_SCALE_STORAGE_KEY, nextScale);
-      } catch {
-        // Ignore storage errors
-      }
-    }
+    writeStorageItem(STORAGE_KEYS.READER_FONT_SCALE, nextScale);
   }, []);
 
   const { ttsSegments, tocItems, verseItems, audioChunks } = useMemo(
@@ -107,48 +106,35 @@ export default function Post({ className, post, morePosts, settings, preview, ..
   const imageUrl = post?.coverImage
     ? imageBuilder(post.coverImage).url()
     : SITE_CONFIG.defaultOgImage;
+  const publishedDateIso = getArticlePublishDateString(post) || undefined;
+  const modifiedDateIso = post?.date?.updatedAt || publishedDateIso;
 
-  const articleJsonLd = post?.slug
-    ? {
-        "@context": "https://schema.org",
-        "@type": "BlogPosting",
-        "@id": `${articleUrl}#article`,
-        "mainEntityOfPage": {
-          "@type": "WebPage",
-          "@id": articleUrl,
-        },
-        "headline": post.title,
-        "description": post.excerpt || "",
-        "image": imageUrl ? [imageUrl] : undefined,
-        "inLanguage": "bn",
-        "datePublished": post?.date?.createdAt || undefined,
-        "dateModified": post?.date?.updatedAt || post?.date?.createdAt || undefined,
-        "author": post?.author?.name
-          ? {
-              "@type": "Person",
-              "name": post.author.name,
-            }
-          : {
-              "@type": "Organization",
-              "name": SITE_CONFIG.siteName,
-              "url": SITE_CONFIG.domain,
-            },
-        "publisher": {
-          "@type": "Organization",
-          "name": SITE_CONFIG.siteName,
-          "url": SITE_CONFIG.domain,
-          "logo": {
-            "@type": "ImageObject",
-            "url": `${SITE_CONFIG.domain}/img/branding/favicon.png`,
-          },
-        },
-      }
-    : null;
-
-  const readingTime = Math.max(
-    1,
-    Math.ceil(JSON.stringify(post?.body || "").split(" ").length / 250)
+  const articleJsonLd = useMemo(
+    () =>
+      buildArticleJsonLd({
+        post,
+        articleUrl,
+        imageUrl,
+        publishedDateIso,
+        modifiedDateIso,
+      }),
+    [post, articleUrl, imageUrl, publishedDateIso, modifiedDateIso]
   );
+
+  const readingTime = useMemo(
+    () => calculateArticleReadingTimeMinutes(post),
+    [post]
+  );
+
+  const seoKeywords = Array.isArray(post?.seo?.keywords)
+    ? post.seo.keywords.join(", ")
+    : typeof post?.seo?.keywords === "string"
+      ? post.seo.keywords
+      : undefined;
+
+  const primaryCategory = Array.isArray(post?.categories)
+    ? post.categories[0] || post?.category || null
+    : post?.categories || post?.category || null;
 
   const referencesList =
     post?.references?.length > 0
@@ -161,23 +147,21 @@ export default function Post({ className, post, morePosts, settings, preview, ..
     <Layout preview={preview} settings={settings}>
       {router.isFallback ? (
         <p className="p-10 text-center">Loading…</p>
+      ) : !post ? (
+        <p className="p-10 text-center">প্রবন্ধটি পাওয়া যায়নি।</p>
       ) : (
         <>
           <SEO
             title={post.seo?.metaTitle || post.title}
             description={post.seo?.metaDescription || post.excerpt}
-            keywords={post.seo?.keywords?.join(", ")}
+            keywords={seoKeywords}
             canonicalUrl={`/article/${post.slug}`}
             ogType="article"
             ogImage={post.seo?.ogImageUrl || imageUrl}
-            publishedTime={post.publishedAt || post?.date?.createdAt}
-            modifiedTime={post?.date?.updatedAt || post.publishedAt || post?.date?.createdAt}
+            publishedTime={publishedDateIso}
+            modifiedTime={modifiedDateIso}
             authorName={post?.author?.name}
-            categoryName={
-              Array.isArray(post?.categories)
-                ? post.categories[0]?.title
-                : post?.categories?.title || post?.category?.title
-            }
+            categoryName={primaryCategory?.title}
             noIndex={post.seo?.noIndex}
             jsonLd={articleJsonLd}
           />
@@ -207,7 +191,7 @@ export default function Post({ className, post, morePosts, settings, preview, ..
                         title={post.title}
                         excerpt={post.excerpt}
                         author={post.author}
-                        category={post.categories || post.category}
+                        category={primaryCategory}
                         date={post.date}
                         slug={post.slug}
                         readingTime={readingTime}
@@ -222,7 +206,7 @@ export default function Post({ className, post, morePosts, settings, preview, ..
                           title={post.title}
                           excerpt={post.excerpt}
                           author={post.author}
-                          category={post.categories || post.category}
+                          category={primaryCategory}
                           date={post.date}
                           slug={post.slug}
                           readingTime={readingTime}
@@ -292,22 +276,27 @@ export default function Post({ className, post, morePosts, settings, preview, ..
                         * তথ্যসূত্র ও প্রামাণ্য গ্রন্থাবলি:
                       </h3>
                       <ol className="list-decimal list-inside space-y-1.5 text-sm text-slate-700 break-words">
-                        {referencesList.map((link, idx) => (
-                          <li key={idx} className="leading-relaxed">
-                            {link.url ? (
-                              <a
-                                href={link.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-[#044f4f] font-medium hover:underline break-words"
-                              >
-                                {link.title || link.url}
-                              </a>
-                            ) : (
-                              <span>{link.title || link}</span>
-                            )}
-                          </li>
-                        ))}
+                        {referencesList.map((link, idx) => {
+                          const safeRefUrl = link?.url
+                            ? sanitizeHref(link.url, { fallback: "" })
+                            : "";
+                          return (
+                            <li key={idx} className="leading-relaxed">
+                              {safeRefUrl ? (
+                                <a
+                                  href={safeRefUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-[#044f4f] font-medium hover:underline break-words"
+                                >
+                                  {link.title || link.url}
+                                </a>
+                              ) : (
+                                <span>{link?.title || link?.url || link}</span>
+                              )}
+                            </li>
+                          );
+                        })}
                       </ol>
                     </div>
                   )}
@@ -331,7 +320,7 @@ export default function Post({ className, post, morePosts, settings, preview, ..
               </div>
             </section>
 
-            {!isReadingMode && (
+            {!isReadingMode && Array.isArray(morePosts) && morePosts.length > 0 && (
               <div className="print:hidden">
                 <BlockPostCarSlider title="আরও পড়ুন" posts={morePosts} />
               </div>

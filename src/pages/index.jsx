@@ -1,28 +1,32 @@
-import SEO, { SITE_CONFIG } from "../components/SEO";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import TrendingPosts from "../components/Block/TrendingPosts";
-import HeroBanner from "../components/HeroBanner";
-import Layout from "../components/Layout";
-import ArticlePreviewGrid from "../components/Block/ArticlePreviewGrid";
+/**
+ * @fileoverview Homepage route combining featured stories, sliders, paginated feed, and sidebar widgets.
+ */
+import { useMemo } from "react";
+import dynamic from "next/dynamic";
+import SEO, { SITE_CONFIG } from "@/components/SEO";
+import TrendingPosts from "@/components/Block/TrendingPosts";
+import HeroBanner from "@/components/HeroBanner";
+import Layout from "@/components/Layout";
+import ArticlePreviewGrid from "@/components/Block/ArticlePreviewGrid";
+import DottedDivider from "@/components/DottedDivider";
 import {
   SidebarFeatureBanner,
   ArticleRankingWidget,
   PinnedLinksWidget,
-} from "../components/Widgets";
-import { sortArticlesChronologically } from "../utils/articleRanking.utils";
+} from "@/components/Widgets";
 import {
   getAllPosts,
   getFeaturedPost,
   getRecommendedPost,
-  getSiteSettings,
-} from "@/services/sanity.service";
-import DottedDivider from "../components/DottedDivider";
-import dynamic from "next/dynamic";
+} from "@shared/cms/article.repository";
+import { getSiteSettings } from "@shared/cms/site.repository";
+import { PAGINATION_LIMITS } from "@shared/constants/app.constants";
+import { usePaginatedArticles } from "@features/articles/hooks/usePaginatedArticles";
 
 const BlockPostCarSlider = dynamic(
-  () => import("../components/Block/BlockPostCarSlider")
+  () => import("@/components/Block/BlockPostCarSlider")
 );
-const BlockBanner = dynamic(() => import("../components/Block/BlockBanner"));
+const BlockBanner = dynamic(() => import("@/components/Block/BlockBanner"));
 
 const homepageJsonLd = [
   {
@@ -58,51 +62,24 @@ export default function Home({
   allPosts,
   settings,
 }) {
-  const [featuredPost] = useState(featuredPosts);
-  const [recommendedPost] = useState(recommendedPosts);
-  const [recentArticles, setRecentArticles] = useState(() => ({
-    ...(allPosts || {}),
-    data: sortArticlesChronologically(allPosts?.data || []),
-  }));
-
-  useEffect(() => {
-    setRecentArticles({
-      ...(allPosts || {}),
-      data: sortArticlesChronologically(allPosts?.data || []),
-    });
-  }, [allPosts]);
-  const [loading, setLoading] = useState(false);
-
-  /**
-   * Load More Handler (appends older articles in strict descending chronological order)
-   */
-  const loadMoreHandler = useCallback(() => {
-    setLoading(true);
-    fetch(`/api/articles?offset=${recentArticles.offset}&limit=9`)
-      .then((data) => data.json())
-      .then((data) => {
-        setRecentArticles((prev) => ({
-          ...prev,
-          data: sortArticlesChronologically([
-            ...(prev?.data || []),
-            ...(data?.data || []),
-          ]),
-          isPaginate: data.isPaginate,
-          offset: data.offset,
-        }));
-        setLoading(false);
-      })
-      .catch(() => {
-        console.error("Something wrong!");
-        setLoading(false);
-      });
-  }, [recentArticles.offset]);
+  const {
+    articles: recentArticles,
+    isPaginate,
+    offset,
+    loading,
+    loadMore,
+  } = usePaginatedArticles({
+    initialPosts: allPosts?.data || [],
+    initialIsPaginate: Boolean(allPosts?.isPaginate),
+    initialOffset: allPosts?.offset ?? PAGINATION_LIMITS.HOMEPAGE_FEED,
+    pageSize: PAGINATION_LIMITS.HOMEPAGE_FEED,
+  });
 
   const rankingPosts = useMemo(() => {
     const merged = [
-      ...(Array.isArray(featuredPost) ? featuredPost : []),
-      ...(Array.isArray(recommendedPost) ? recommendedPost : []),
-      ...(Array.isArray(recentArticles?.data) ? recentArticles.data : []),
+      ...(Array.isArray(featuredPosts) ? featuredPosts : []),
+      ...(Array.isArray(recommendedPosts) ? recommendedPosts : []),
+      ...(Array.isArray(recentArticles) ? recentArticles : []),
     ];
     const seen = new Set();
     return merged.filter((item) => {
@@ -111,20 +88,19 @@ export default function Home({
       seen.add(key);
       return true;
     });
-  }, [featuredPost, recommendedPost, recentArticles]);
+  }, [featuredPosts, recommendedPosts, recentArticles]);
 
   return (
     <>
       <SEO canonicalUrl="/" jsonLd={homepageJsonLd} />
 
       <Layout settings={settings}>
-        <HeroBanner post={featuredPost[0]} />
-        <TrendingPosts posts={featuredPost.slice(1)} />
+        <HeroBanner post={featuredPosts?.[0]} />
+        <TrendingPosts posts={featuredPosts?.slice(1) || []} />
 
-        {/* Recommended Articles */}
-        {recommendedPost && (
+        {recommendedPosts && (
           <BlockPostCarSlider
-            posts={recommendedPost}
+            posts={recommendedPosts}
             title="নির্বাচিত লেখাসমুহ"
           />
         )}
@@ -132,7 +108,6 @@ export default function Home({
         <BlockBanner />
         <DottedDivider />
 
-        {/* Responsive Homepage Main Chronological Feed + Sidebar Widgets */}
         <section className="w-full py-10 md:py-14">
           <div className="container">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -140,14 +115,14 @@ export default function Home({
                 <ArticlePreviewGrid
                   title="সাম্প্রতিক লেখাসমূহ"
                   subtitle="ইসলামের কন্ঠে প্রকাশিত সর্বশেষ প্রবন্ধ, তাফসীর, হাদীস ও জীবন জিজ্ঞাসা"
-                  posts={recentArticles?.data || []}
-                  isPaginate={recentArticles?.isPaginate}
-                  initialOffset={recentArticles?.offset || 9}
-                  pageSize={9}
+                  posts={recentArticles}
+                  isPaginate={isPaginate}
+                  initialOffset={offset}
+                  pageSize={PAGINATION_LIMITS.HOMEPAGE_FEED}
                   showCategoryFilter={false}
                   variant="feed"
                   loading={loading}
-                  onLoadMore={loadMoreHandler}
+                  onLoadMore={loadMore}
                 />
               </div>
 
@@ -172,7 +147,7 @@ export async function getStaticProps({ preview = false }) {
 
   const featuredPosts = await getFeaturedPost(preview, featuredArticleRange);
   const recommendedPosts = await getRecommendedPost(preview, [0, 7]);
-  const allPosts = await getAllPosts(false, 0, 9);
+  const allPosts = await getAllPosts(false, 0, PAGINATION_LIMITS.HOMEPAGE_FEED);
   const settings = await getSiteSettings(preview);
 
   return {

@@ -1,4 +1,4 @@
-import { toBengaliNumber } from "./articleContent.utils";
+import { toBengaliNumber } from "./articleContent.utils.js";
 
 const GREGORIAN_MONTHS_BN = {
   1: "জানুয়ারি",
@@ -42,9 +42,8 @@ const HIJRI_MONTHS_BY_NUMBER_BN = {
   12: "জিলহজ্জ",
 };
 
-export function toBanglaDigits(value) {
-  return toBengaliNumber(value);
-}
+export { toBengaliNumber as toBanglaDigits };
+const toBanglaDigits = toBengaliNumber;
 
 export function toBanglaGregorianMonth(monthEn, monthNumber) {
   if (monthNumber && GREGORIAN_MONTHS_BN[Number(monthNumber)]) {
@@ -87,10 +86,25 @@ export function formatBanglaDate(dateString) {
   if (!dateString) return "";
   const parsed = new Date(dateString);
   if (Number.isNaN(parsed.getTime())) return "";
-  const day = toBanglaDigits(parsed.getDate());
-  const month = GREGORIAN_MONTHS_BN[parsed.getMonth() + 1] || "";
-  const year = toBanglaDigits(parsed.getFullYear());
-  return `${day} ${month}, ${year}`;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Dhaka",
+      day: "numeric",
+      month: "numeric",
+      year: "numeric",
+    }).formatToParts(parsed);
+    const dayNum = Number(parts.find((p) => p.type === "day")?.value || 0);
+    const monthNum = Number(parts.find((p) => p.type === "month")?.value || 0);
+    const yearNum = parts.find((p) => p.type === "year")?.value || "";
+    const month = GREGORIAN_MONTHS_BN[monthNum] || "";
+    if (!dayNum || !month || !yearNum) return "";
+    return `${toBanglaDigits(dayNum)} ${month}, ${toBanglaDigits(yearNum)}`;
+  } catch {
+    const day = toBanglaDigits(parsed.getUTCDate());
+    const month = GREGORIAN_MONTHS_BN[parsed.getUTCMonth() + 1] || "";
+    const year = toBanglaDigits(parsed.getUTCFullYear());
+    return `${day} ${month}, ${year}`;
+  }
 }
 
 export function estimateReadingTime(text = "") {
@@ -102,6 +116,7 @@ export function estimateReadingTime(text = "") {
 export function gregorianToHijri(date = new Date()) {
   try {
     const parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+      timeZone: "Asia/Dhaka",
       day: "numeric",
       month: "numeric",
       year: "numeric",

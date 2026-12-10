@@ -4,6 +4,8 @@ import { Share2, Link2, Check } from "lucide-react";
 import { FaFacebookF, FaTwitter, FaWhatsapp, FaLinkedinIn, FaLink, FaCheck } from "react-icons/fa";
 import { SITE_CONFIG } from "../SEO";
 import PrintButton from "./PrintButton";
+import { copyTextToClipboard } from "@shared/browser/clipboard.utils";
+import { UI_TIMINGS_MS } from "@shared/constants/app.constants";
 
 const SocialShare = ({ url, slug, title, variant = "full" }) => {
   const [shareUrl, setShareUrl] = useState("");
@@ -71,37 +73,15 @@ const SocialShare = ({ url, slug, title, variant = "full" }) => {
 
   const handleCopy = async (e) => {
     e.preventDefault();
-    let copySucceeded = false;
-
-    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(shareUrl);
-        copySucceeded = true;
-      } catch {
-        // Fall through to execCommand fallback
-      }
-    }
-
-    if (!copySucceeded && typeof document !== "undefined") {
-      try {
-        const textarea = document.createElement("textarea");
-        textarea.value = shareUrl;
-        textarea.setAttribute("readonly", "");
-        textarea.style.position = "absolute";
-        textarea.style.left = "-9999px";
-        document.body.appendChild(textarea);
-        textarea.select();
-        copySucceeded = document.execCommand("copy");
-        document.body.removeChild(textarea);
-      } catch {
-        // Ignore clipboard failure
-      }
-    }
+    const copySucceeded = await copyTextToClipboard(shareUrl);
 
     if (copySucceeded) {
       setCopied(true);
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 2000);
+      copyTimerRef.current = setTimeout(
+        () => setCopied(false),
+        UI_TIMINGS_MS.SHARE_FEEDBACK
+      );
     }
   };
 

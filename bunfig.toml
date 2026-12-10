@@ -1,0 +1,10 @@
+# Bun configuration for Islamer Kantho
+telemetry = false
+
+[install]
+exact = false
+frozenLockfile = false
+
+[test]
+root = "./src"
+smol = true

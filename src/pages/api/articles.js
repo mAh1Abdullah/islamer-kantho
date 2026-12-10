@@ -1,23 +1,49 @@
-import { getAllPosts } from "@/services/sanity.service";
+/**
+ * @fileoverview Paginated articles API endpoint (/api/articles).
+ */
+import { getAllPosts } from "@shared/cms/article.repository";
+import { PAGINATION_LIMITS } from "@shared/constants/app.constants";
 
-const MAX_POSTS = 24;
-const MIN_POSTS = 0;
+const MIN_OFFSET = 0;
 
 export default async function handler(req, res) {
-  let { offset, limit, category } = req.query;
-
-  // When offset value less than 0, set it to 0.
-  if (!offset || Number(offset) < 0) offset = MIN_POSTS;
-
-  // When limit is less than minimum valid limit or exceeds maximum valid limit, default to 12.
-  if (!limit || Number(limit) <= MIN_POSTS || Number(limit) > MAX_POSTS) {
-    limit = 12;
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({ error: "Method Not Allowed" });
   }
 
-  const response = await getAllPosts(false, offset, limit, category);
-  res.setHeader(
-    "Cache-Control",
-    "public, s-maxage=60, stale-while-revalidate=300"
+  const rawOffset = Number.parseInt(String(req.query?.offset ?? "0"), 10);
+  const rawLimit = Number.parseInt(
+    String(req.query?.limit ?? PAGINATION_LIMITS.ARCHIVE_PAGE),
+    10
   );
-  return res.status(200).json(response);
+
+  const offset =
+    Number.isFinite(rawOffset) && rawOffset >= MIN_OFFSET
+      ? rawOffset
+      : MIN_OFFSET;
+  const limit =
+    Number.isFinite(rawLimit) &&
+    rawLimit > MIN_OFFSET &&
+    rawLimit <= PAGINATION_LIMITS.MAX_API_LIMIT
+      ? rawLimit
+      : PAGINATION_LIMITS.ARCHIVE_PAGE;
+
+  const rawCategory =
+    typeof req.query?.category === "string"
+      ? req.query.category.trim().slice(0, 100)
+      : "";
+  const category = rawCategory || undefined;
+
+  try {
+    const response = await getAllPosts(false, offset, limit, category);
+    res.setHeader(
+      "Cache-Control",
+      "public, s-maxage=60, stale-while-revalidate=300"
+    );
+    return res.status(200).json(response);
+  } catch (error) {
+    console.error("[api/articles] Failed to fetch articles:", error);
+    return res.status(500).json({ error: "Failed to fetch articles" });
+  }
 }

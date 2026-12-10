@@ -11,12 +11,14 @@ To preserve clean separation of concerns, place new or modified files in the app
 - **`src/pages/api/*` (HTTP Route Handlers Only)**:
   - Only place genuine Next.js serverless HTTP request handlers (`export default async function handler(req, res)`) inside `src/pages/api/`.
   - Never place shared data-fetching helpers, CMS client configurations, or constants inside `src/pages/api/`.
-- **`src/services/*` (Data & External API Services)**:
-  - Place Sanity GROQ queries, data transformation logic, and resilient fallback datasets inside `src/services/sanity.service.js`.
+- **`src/features/*` (Domain Modules)**:
+  - Organize feature-specific hooks, subcomponents, constants, and utilities under `src/features/<domain>/`.
+- **`src/shared/*` (Shared Platform & CMS Layer)**:
+  - Place Sanity GROQ projections, repository queries, and resilient fallback fixtures inside `src/shared/cms/`, shared browser utilities inside `src/shared/browser/`, domain JSDoc types inside `src/shared/types/`, and centralized constants inside `src/shared/constants/app.constants.js`.
 - **`src/lib/*` (Core Infrastructure & SDK Clients)**:
   - Place SDK initializers and safe wrappers (such as the placeholder-safe Sanity client and `imageBuilder` in `src/lib/sanity.js`) in `src/lib/`.
 - **`src/components/*` (Modular UI Components)**:
-  - Group domain-specific components by feature folder (`Article/`, `Block/`, `BrandLogo/`, `Header/`, `Footer/`, `SEO/`, `card/`).
+  - Group domain-specific components by feature folder (`Article/`, `Block/`, `BrandLogo/`, `Header/`, `Footer/`, `SEO/`, `Widgets/`, `card/`).
   - Keep the repository free of unused legacy components; remove dead modules when superseded.
 - **`src/utils/*` (Pure Utility Functions)**:
   - Place pure, framework-agnostic helper functions (Bangla numeral formatting, Portable Text indexing, string truncation, date formatting) in `src/utils/` with JSDoc annotations.
@@ -30,8 +32,9 @@ To preserve clean separation of concerns, place new or modified files in the app
 Prefer path aliases configured in `jsconfig.json` over deeply nested relative paths (`../../../`):
 
 - `@/*` → `./src/*`
+- `@features/*` → `./src/features/*`
+- `@shared/*` → `./src/shared/*`
 - `@components/*` → `./src/components/*`
-- `@services/*` → `./src/services/*`
 - `@lib/*` → `./src/lib/*`
 - `@utils/*` → `./src/utils/*`
 

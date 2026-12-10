@@ -3,6 +3,7 @@ import Link from "next/link";
 import { memo } from "react";
 import { imageBuilder } from "@/lib/sanity";
 import { formatBanglaDate } from "@/utils/banglaDate.utils";
+import { getArticlePublishDateString } from "@/utils/articleRanking.utils";
 import clsx from "clsx";
 
 const HeroBanner = ({ className, post, ...rest }) => {
@@ -11,19 +12,18 @@ const HeroBanner = ({ className, post, ...rest }) => {
   const primaryCategory = Array.isArray(post?.categories)
     ? post.categories[0]
     : post?.category || post?.categories;
-  const publishDate =
-    post?.date?.updatedAt || post?.date?.createdAt || post?.publishedAt;
+  const publishDate = getArticlePublishDateString(post);
   const formattedDate = publishDate ? formatBanglaDate(publishDate) : "";
 
   return (
     <section
       className={clsx(
-        "w-full max-h-[600px] relative block border-b-[6px] border-b-primary overflow-hidden",
+        "w-full max-h-[600px] relative isolate block border-b-[6px] border-b-primary overflow-hidden bg-slate-900",
         className
       )}
       {...rest}
     >
-      <div className="w-full max-h-[600px] absolute inset-0 -z-10">
+      <div className="w-full max-h-[600px] absolute inset-0 z-0">
         {post?.coverImage && (
           <Image
             alt={post?.title || "Banner"}
@@ -42,7 +42,7 @@ const HeroBanner = ({ className, post, ...rest }) => {
         )}
       </div>
 
-      <div className="min-h-[340px] sm:min-h-[440px] md:min-h-[500px] xl:min-h-[560px] max-h-[600px] bg-gradient-to-t from-black/85 via-black/45 to-black/20 flex items-end">
+      <div className="relative z-10 min-h-[340px] sm:min-h-[440px] md:min-h-[500px] xl:min-h-[560px] max-h-[600px] bg-gradient-to-t from-black/85 via-black/45 to-black/20 flex items-end">
         <div className="container w-full py-7 sm:py-10 md:py-16 flex flex-col justify-end items-start">
           {primaryCategory?.title && (
             <div className="mb-3">
