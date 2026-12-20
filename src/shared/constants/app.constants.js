@@ -33,4 +33,7 @@ export const SITE_CONFIG = {
   defaultOgImage: "https://islamerkantho.org/img/branding/og_image.jpeg",
   twitterHandle: "@islamer_kantho",
   locale: "bn_BD",
+  contactEmail: "islamerkantho@gmail.com",
+  logoPath:
+    "/assets/aistudio/730414233_1623772143083761_4670456679254529518_n_d904e10c.jpg",
 };

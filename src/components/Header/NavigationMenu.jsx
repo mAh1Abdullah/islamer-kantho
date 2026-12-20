@@ -60,7 +60,7 @@ const NavigationMenu = () => {
                 variant="full"
                 theme="dark"
                 decorative
-                className="h-[2rem] sm:h-[2.35rem] md:h-[2.5rem] w-auto"
+                className="h-[2.35rem] sm:h-[2.65rem] md:h-[2.85rem] w-auto"
               />
             </NextLink>
           </div>

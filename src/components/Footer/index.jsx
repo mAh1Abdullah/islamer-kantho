@@ -3,6 +3,7 @@ import PropTypes from "prop-types";
 import clsx from "clsx";
 import BrandLogo from "../BrandLogo";
 import { toBengaliNumber } from "@/utils/articleContent.utils";
+import { SITE_CONFIG } from "@shared/constants/app.constants";
 import {
   FooterArabesquePattern,
   MosqueLanternBackdrop,
@@ -45,17 +46,18 @@ const Footer = ({ className }) => {
 
         <div className="container relative z-10 pt-6 pb-12 md:pt-8 md:pb-16">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
-            <div className="lg:col-span-5 space-y-4">
+            <div className="lg:col-span-4 space-y-4">
               <Link
                 href="/"
                 aria-label="ইসলামের কন্ঠ — প্রচ্ছদ"
-                className="inline-flex items-center rounded-md no-underline transition-opacity duration-150 hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-secondary"
+                className="inline-flex items-center rounded-2xl no-underline transition-opacity duration-150 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-secondary"
               >
                 <BrandLogo
-                  variant="full"
+                  variant="emblem"
                   theme="dark"
                   decorative
-                  className="h-[2.75rem] sm:h-[3.1rem] w-auto"
+                  className="h-28 w-28 sm:h-32 sm:w-32"
+                  badgeClassName="rounded-2xl ring-2 ring-secondary/50 shadow-lg"
                 />
               </Link>
 
@@ -110,7 +112,7 @@ const Footer = ({ className }) => {
               </ul>
             </div>
 
-            <div className="lg:col-span-2 space-y-3">
+            <div className="lg:col-span-3 space-y-3">
               <h3 className="text-sm font-bold text-secondary tracking-wider uppercase pb-2 border-b border-secondary/30">
                 যোগাযোগ ও লেখা
               </h3>
@@ -119,13 +121,13 @@ const Footer = ({ className }) => {
                 নীতিমালা অনুসরণ করে লেখা পাঠান।
               </p>
               <div className="space-y-1.5 text-xs text-white/90">
-                <p className="mb-1">
+                <p className="mb-1 break-words">
                   <span className="text-secondary font-semibold">ই-মেইল: </span>
                   <a
-                    href="mailto:info@islamerkantho.com"
+                    href={`mailto:${SITE_CONFIG.contactEmail}`}
                     className="text-white hover:text-secondary underline transition-colors"
                   >
-                    info@islamerkantho.com
+                    {SITE_CONFIG.contactEmail}
                   </a>
                 </p>
                 <p className="mb-0">

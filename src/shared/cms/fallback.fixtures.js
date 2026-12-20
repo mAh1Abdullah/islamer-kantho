@@ -528,7 +528,7 @@ export const MOCK_PAGES = [
     title: "যোগাযোগের মাধ্যম",
     slug: "jugajuger-maddyom",
     body: createPortableText([
-      "যেকোনো পরামর্শ, প্রশ্ন বা লেখা পাঠাতে আমাদের সাথে যোগাযোগ করুন: ইমেইল: info@islamerkantho.com | ঢাকা, বাংলাদেশ।",
+      "যেকোনো পরামর্শ, প্রশ্ন বা লেখা পাঠাতে আমাদের সাথে যোগাযোগ করুন: ইমেইল: islamerkantho@gmail.com | ঢাকা, বাংলাদেশ।",
     ]),
   },
 ];
